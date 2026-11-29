@@ -7,6 +7,7 @@ const { listDrivesHere: defaultListDrives, refreshDrives, toDriveRel, listRemova
 const { scanFolder, VIDEO } = require('./core/scanner.js');
 const { syncScan } = require('./core/sync.js');
 const { createOmdb } = require('./core/omdb.js');
+const { extractImdbId } = require('./core/link.js');
 const { createJikan } = require('./core/jikan.js');
 const { savePoster } = require('./core/posters.js');
 const { runQueue } = require('./core/pipeline.js');
@@ -17,6 +18,7 @@ const { forgetSeasons, getCache, putCache, cached } = require('./core/cache.js')
 const { createSearch } = require('./core/search.js');
 const { lightOf, badgesOf } = require('./core/library.js');
 const { createCatalogServer } = require('./core/catalog-server.js');
+const { createCatalogCode, rotationMinutes } = require('./core/catalog-code.js');
 const { catalogDetail } = require('./core/catalog-details.js');
 const { createTunnel } = require('./core/tunnel.js');
 const tags = require('./core/tags.js');
@@ -29,7 +31,7 @@ const { similarTo } = require('./core/similar.js');
 const playlists = require('./core/playlists.js');
 const { relatedTo, relatedMap, franchiseKey } = require('./core/related');
 const { seriesGaps } = require('./core/gaps.js');
-const { singleDrive, catalogByGenre, duplicates } = require('./core/reports.js');
+const { catalogByGenre, duplicates } = require('./core/reports.js');
 const { exportData, importData } = require('./core/backup.js');
 const orders = require('./core/orders.js');
 const { normalizeFa } = require('./core/persian.js');
@@ -74,8 +76,9 @@ function catalogRow(e, lang) {
 // "The Batman!" and "the batman" are the same name
 const nameKey = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
-const SETTING_KEYS = ['language', 'omdbKey', 'patterns', 'ignore', 'collections', 'translateEmail', 'autoTranslate', 'priceMovie', 'priceSeason', 'priceEpisode', 'shopName', 'phoneCatalog', 'phoneInternet', 'catalogPort'];
+const SETTING_KEYS = ['language', 'omdbKey', 'patterns', 'ignore', 'collections', 'translateEmail', 'autoTranslate', 'priceMovie', 'priceSeason', 'priceEpisode', 'shopName', 'phoneCatalog', 'phoneInternet', 'catalogPort', 'catalogCodeEnabled', 'catalogCodeMinutes'];
 const PRICE_KEYS = ['priceMovie', 'priceSeason', 'priceEpisode'];
+const RECENT_COPY_MS = 30 * 60 * 1000;
 
 function createApi({
   db, userDataDir, fetch = globalThis.fetch, listDrives = defaultListDrives, listRemovable = defaultListRemovable, eject = defaultEject,
@@ -273,6 +276,7 @@ function createApi({
     const result = { ok: true, done: 0, failed: [], skipped: plan.skipped, cancelled: false, bytes: 0 };
     const manifest = [];
     const okJobs = [];
+    let copiedAny = false;
     let doneBytes = 0;
     let last = 0;
     const rate = createRate();
@@ -346,6 +350,7 @@ function createApi({
             driveSerial: j.driveSerial, srcRel: path.relative(j.srcRoot, f.src).split(path.sep).join('/') });
         }
         if (r.cancelled) break;
+        copiedAny ||= r.copied > 0;
         result.done += 1;
         finished += 1;
         doneKeys.add(j.key);
@@ -375,7 +380,13 @@ function createApi({
     }
     if (manifest.length) {
       const id = copies.saveCopy(db, { name: path.basename(plan.target), target: plan.target, files: manifest }, now());
-      if (!result.cancelled) result.verify = await checkAndFix(id, ac, onProgress);
+      result.copyId = id;
+      if (!result.cancelled) {
+        result.verify = await checkAndFix(id, ac, onProgress);
+        if (!result.verify.cancelled && result.verify.state === 'ok' && (copiedAny || result.verify.repaired > 0)) {
+          copies.markSuccessful(db, id, now());
+        }
+      }
     }
     return result;
   }
@@ -558,10 +569,19 @@ function createApi({
       return file;
     } catch { return null; }
   }
+  function manualPosterUrl(value) {
+    try {
+      const url = new URL(value);
+      const hosts = ['m.media-amazon.com', 'ia.media-imdb.com', 'images-na.ssl-images-amazon.com'];
+      return url.protocol === 'https:' && hosts.includes(url.host) && !url.username && !url.password ? url.href : null;
+    } catch { return null; }
+  }
   const manualFields = (f) => ({
     title: manualText(f.title, 200), year: manualText(f.year, 9) || null, type: f.kind === 'series' ? 'series' : 'movie',
     plot: manualText(f.plot, 4000) || null, genres: manualGenres(f.genres), director: manualText(f.director, 200) || null,
     actors: manualText(f.actors, 400) || null, runtime: manualText(f.runtime, 30) || null, country: manualText(f.country, 120) || null,
+    rating: manualText(f.rating, 10) || null, rated: manualText(f.rated, 30) || null, awards: manualText(f.awards, 500) || null,
+    totalSeasons: f.kind === 'series' && /^[0-9]{1,4}$/.test(String(f.totalSeasons)) && Number(f.totalSeasons) > 0 ? Number(f.totalSeasons) : null,
   });
 
   // ---- phone catalog: a read-only page on the shop network, customers send back the films they want ----
@@ -571,7 +591,12 @@ function createApi({
     const entry = search.find(key);
     return isPublicTitle(entry) ? entry : null;
   };
+  const catalogCode = createCatalogCode({
+    readSettings: () => ({ enabled: getSetting(db, 'catalogCodeEnabled') === true, minutes: getSetting(db, 'catalogCodeMinutes') }),
+    clock,
+  });
   const catalogServer = createCatalogServer({
+    checkWishCode: catalogCode.check,
     viaTunnel: () => tunnel.status().state === 'on',
     films: (lang) => {
       const list = publicTitles();
@@ -598,7 +623,7 @@ function createApi({
     known: (k) => { const e = findPublicTitle(k); return e ? { key: e.key, title: e.title, year: e.year } : null; },
     submit: (w) => saveWish(db, w, now(), WISH_LIMIT),
     unchangedReceipt: (w) => unchangedReceipt(db, w),
-    info: () => ({ prices: { movie: getSetting(db, 'priceMovie'), season: getSetting(db, 'priceSeason'), episode: getSetting(db, 'priceEpisode') }, shop: getSetting(db, 'shopName') }),
+    info: () => ({ prices: { movie: getSetting(db, 'priceMovie'), season: getSetting(db, 'priceSeason'), episode: getSetting(db, 'priceEpisode') }, shop: getSetting(db, 'shopName'), requiresCode: getSetting(db, 'catalogCodeEnabled') === true }),
     // only a film that has season folders answers; the page then offers the seasons and episodes to pick from
     seasons: async (k) => {
       if (!findPublicTitle(k)) return null;
@@ -643,10 +668,12 @@ function createApi({
         let v = partial[k];
         if (PRICE_KEYS.includes(k)) { v = Number(v); v = Number.isFinite(v) && v > 0 ? v : 0; }
         if (k === 'shopName') v = String(v ?? '').trim().slice(0, 80);
-        if (k === 'phoneCatalog' || k === 'phoneInternet') v = !!v;
+        if (k === 'phoneCatalog' || k === 'phoneInternet' || k === 'catalogCodeEnabled') v = !!v;
+        if (k === 'catalogCodeMinutes') v = rotationMinutes(v);
         if (k === 'catalogPort') { v = Number(v); v = Number.isInteger(v) && v >= 0 && v <= 65535 ? v : 8787; }
         setSetting(db, k, v);
       }
+      if ('catalogCodeEnabled' in partial || 'catalogCodeMinutes' in partial) catalogCode.current();
       search.invalidate();
     },
     getDrives,
@@ -750,7 +777,11 @@ function createApi({
       return opts.light ? { ...r, entries: r.entries.map(lightOf) } : r;
     },
     async getEntry(key) {
-      return search.find(key);
+      const entry = search.find(key);
+      if (entry?.titleId == null || (entry.kind !== 'series' && entry.type !== 'anime')) return entry;
+      const episodeCounts = db.prepare(`SELECT season, COUNT(*) count FROM episodes
+        WHERE title_id = ? AND season > 0 AND number > 0 GROUP BY season ORDER BY season`).all(entry.titleId);
+      return { ...entry, episodeCounts };
     },
     // films of the archive that resemble this one, with why (genre, director, actors, country, tags)
     // the same series or franchise (by name, or the same owner folder), oldest first; shown before the similar list
@@ -834,9 +865,6 @@ function createApi({
         const p = path.join(root, l.relPath);
         try { return fs.existsSync(p) ? transfer.treeSize(p) : null; } catch { return null; }
       });
-    },
-    async getSingleDrive() {
-      return singleDrive(search.query({}).entries);
     },
     // what the owner made by hand (tags, other names, lists, calendar, copies), to a file and back; the archive itself is rescanned
     async exportBackup(file) {
@@ -968,6 +996,21 @@ function createApi({
       search.invalidate();
       return { ok: true };
     },
+    async lookupManualFilm(link) {
+      const imdbId = extractImdbId(link);
+      if (!imdbId) return { ok: false, error: 'invalid_link' };
+      if (!key()) return { ok: false, error: 'bad_key' };
+      try {
+        const omdb = createOmdb({ apiKey: key(), fetch: (url) => fetch(url, { signal: AbortSignal.timeout(12_000) }) });
+        const info = await omdb.byId(imdbId);
+        if (!info.title) return { ok: false, error: 'not_found' };
+        if (info.type !== 'movie' && info.type !== 'series') return { ok: false, error: 'unsupported' };
+        const fields = manualFields({ ...info, kind: info.type });
+        return { ok: true, fields, posterUrl: manualPosterUrl(info.posterUrl) };
+      } catch (error) {
+        return { ok: false, error: ['not_found', 'bad_key', 'quota'].includes(error.kind) ? error.kind : 'network' };
+      }
+    },
     // A film the owner types in: facts + picture + the file. It is a verified entry (pinned), so no scan, queue or fix run touches it;
     // it changes only through updateManualFilm or an Online Info Fix link the owner gives.
     async addManualFilm(f) {
@@ -979,16 +1022,20 @@ function createApi({
       let titleId;
       db.exec('BEGIN');
       try {
-        titleId = Number(db.prepare(`INSERT INTO titles(source, title, year, type, plot, genres, director, actors, runtime, country)
-          VALUES('manual', ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(v.title, v.year, v.type, v.plot, v.genres, v.director, v.actors, v.runtime, v.country).lastInsertRowid);
+        titleId = Number(db.prepare(`INSERT INTO titles(source, title, year, type, plot, genres, director, actors, runtime, country, rating, rated, awards, total_seasons)
+          VALUES('manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+            v.title, v.year, v.type, v.plot, v.genres, v.director, v.actors, v.runtime, v.country, v.rating, v.rated, v.awards, v.totalSeasons).lastInsertRowid);
         db.prepare(`INSERT INTO locations(drive_serial, rel_path, folder_name, parsed_title, parsed_year, title_id, status, pinned)
           VALUES(?, ?, ?, ?, ?, ?, 'matched', 1)`).run(place.serial, place.relPath, place.name, v.title, v.year, titleId);
         db.exec('COMMIT');
       } catch (err) { db.exec('ROLLBACK'); throw err; }
-      const poster = manualPoster(titleId, f.posterPath);
+      const onlinePoster = !f.posterPath && manualPosterUrl(f.onlinePoster);
+      const poster = onlinePoster
+        ? await savePoster(onlinePoster, postersDir, `manual-${titleId}-${Date.now()}`, (url) => fetch(url, { redirect: 'error', signal: AbortSignal.timeout(12_000) }))
+        : manualPoster(titleId, f.posterPath);
       if (poster) db.prepare('UPDATE titles SET poster_file = ? WHERE id = ?').run(poster, titleId);
       search.invalidate();
-      return { ok: true, key: `t:${titleId}` };
+      return { ok: true, key: `t:${titleId}`, posterMissing: Boolean(onlinePoster && !poster) };
     },
     // only what the owner typed: the fields sent replace the old ones, the others stay
     async updateManualFilm(key, f) {
@@ -999,8 +1046,8 @@ function createApi({
       if (row?.source !== 'manual') return { ok: false, error: 'not_manual' };
       const v = manualFields({ ...e, kind: e.kind, ...f, genres: f.genres ?? e.genres });
       if (!v.title) return { ok: false, error: 'no_title' };
-      db.prepare('UPDATE titles SET title = ?, year = ?, type = ?, plot = ?, genres = ?, director = ?, actors = ?, runtime = ?, country = ? WHERE id = ?')
-        .run(v.title, v.year, v.type, v.plot, v.genres, v.director, v.actors, v.runtime, v.country, e.titleId);
+      db.prepare('UPDATE titles SET title = ?, year = ?, type = ?, plot = ?, genres = ?, director = ?, actors = ?, runtime = ?, country = ?, rating = ?, rated = ?, awards = ?, total_seasons = ? WHERE id = ?')
+        .run(v.title, v.year, v.type, v.plot, v.genres, v.director, v.actors, v.runtime, v.country, v.rating, v.rated, v.awards, v.totalSeasons, e.titleId);
       db.prepare('UPDATE locations SET parsed_title = ?, parsed_year = ? WHERE title_id = ?').run(v.title, v.year, e.titleId);
       if (f.posterPath) {
         const poster = manualPoster(e.titleId, f.posterPath);
@@ -1147,7 +1194,9 @@ function createApi({
       return { ok: true };
     },
     async getCopies() {
-      return copies.listCopies(db);
+      const until = now();
+      return copies.listCopies(db, { after: until - RECENT_COPY_MS, until })
+        .map((copy) => ({ ...copy, expiresAt: copy.lastSuccess + RECENT_COPY_MS }));
     },
     // read-only check of a finished copy; `deep` re-reads every file and compares its SHA-256
     verifyCopy(id, { deep = true } = {}, onProgress = () => {}) {
@@ -1303,6 +1352,12 @@ function createApi({
     },
     async getCatalogInfo() {
       return catalogInfo();
+    },
+    getCatalogCode: catalogCode.current,
+    async openCatalogPage() {
+      if (!catalogServer.running || !catalogUrl) return { ok: false };
+      await openExternal(catalogUrl);
+      return { ok: true };
     },
     async startCatalog() {
       try {

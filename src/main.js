@@ -11,6 +11,20 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'poster', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
+// The portable launcher extracts the application to a temporary directory.
+const portableDir = app.isPackaged && process.platform === 'win32' && process.env.PORTABLE_EXECUTABLE_DIR;
+const portableDataDir = portableDir && path.join(portableDir, 'Movie Archive Data');
+if (portableDataDir) {
+  try {
+    fs.mkdirSync(portableDataDir, { recursive: true });
+    app.setPath('userData', portableDataDir);
+    app.setPath('sessionData', portableDataDir);
+  } catch (error) {
+    dialog.showErrorBox('Movie Archive', `Cannot open the portable data folder:\n${portableDataDir}\n\n${error.message}`);
+    app.exit(1);
+  }
+}
+
 // A second launch must not open a second window: it quits at once and the first window comes forward.
 const primary = app.requestSingleInstanceLock();
 if (!primary) app.quit();
@@ -29,7 +43,7 @@ app.whenReady().then(() => {
   const api = createApi({
     db: openDb(path.join(userData, 'archive.db')), userDataDir: userData,
     openPath: (p) => shell.openPath(p), openExternal: (u) => shell.openExternal(u),
-    updater: createUpdater({ isPackaged: app.isPackaged }), version: require('../package.json').version,
+    updater: createUpdater({ isPackaged: app.isPackaged && !portableDir }), version: require('../package.json').version,
   });
 
   api.initCatalog().catch(() => {}); // the phone catalog comes back when it was left on
@@ -68,6 +82,22 @@ app.whenReady().then(() => {
     width: 1280, height: 800,
     // spellcheck off: it would load a dictionary into memory for a window with one search box
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, spellcheck: false },
+  });
+  ipcMain.handle('report:save-delivery-pdf', async (event) => {
+    if (event.sender !== win.webContents || event.senderFrame?.parent !== null) return { status: 'error' };
+    try {
+      const data = await win.webContents.printToPDF({ pageSize: 'A4', preferCSSPageSize: true, printBackground: true });
+      const stamp = new Intl.DateTimeFormat('sv-SE').format(new Date());
+      const { canceled, filePath } = await dialog.showSaveDialog(win, {
+        defaultPath: path.join(app.getPath('documents'), `Delivery History - ${stamp}.pdf`),
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      });
+      if (canceled || !filePath) return { status: 'cancelled' };
+      await fs.promises.writeFile(filePath, data);
+      return { status: 'saved' };
+    } catch {
+      return { status: 'error' };
+    }
   });
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));

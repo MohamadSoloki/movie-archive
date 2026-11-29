@@ -35,6 +35,7 @@
     <button id="cal-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="nav-label" data-i18n="cal_btn"></span><span id="cal-badge" class="badge" hidden></span></button>
     <button id="pl-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 12h12M4 18h8"/><path d="M19 15v6M16 18h6"/></svg><span class="nav-label" data-i18n="pl_btn"></span></button>
     <button id="copy-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg><span class="nav-label" data-i18n="copy_list"></span><span id="copy-badge" class="badge" hidden></span></button>
+    <button id="cinema-list-btn" type="button" class="nav-btn" data-i18n-label="cat_title" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/></svg><span class="nav-label" data-i18n="cat_title"></span></button>
     <button id="rep-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nav-label" data-i18n="rep_btn"></span><span id="rep-badge" class="badge" hidden></span></button>
     <span class="side-gap" aria-hidden="true"></span>
     <button id="update" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 4-4 4 4"/><path d="M12 16V8"/></svg><span class="nav-label" data-i18n="update_check"></span></button>
@@ -114,48 +115,122 @@
       <div class="row"><button id="pl-copy" type="button" class="btn" data-i18n="pl_copy_all" hidden></button></div>
     </div>
   </dialog>
+  <dialog id="pl-picker-dlg" class="sheet" aria-labelledby="pl-picker-title">
+    <form id="pl-picker-form" class="sheet-form">
+      <header class="sheet-head">
+        <h2 id="pl-picker-title" data-i18n="pl_add"></h2>
+        <button id="pl-picker-x" type="button" class="icon-btn" data-i18n-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <p id="pl-picker-entry" dir="auto"></p>
+        <div id="pl-picker-choices" role="group" data-i18n-label="pl_picker_choose"></div>
+        <p id="pl-picker-note" class="help" role="status"></p>
+      </div>
+      <footer class="sheet-foot">
+        <button id="pl-picker-add" type="submit" class="btn primary" data-i18n="pl_add" disabled></button>
+      </footer>
+    </form>
+  </dialog>
   <dialog id="manual-dlg" class="sheet" aria-labelledby="manual-title">
     <header class="sheet-head">
       <h2 id="manual-title"></h2>
       <button id="manual-x" type="button" class="icon-btn" data-i18n-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </header>
-    <form id="manual-form" class="sheet-body">
-      <p class="help" data-i18n="manual_hint"></p>
-      <label for="m-file" id="m-file-label" data-i18n="manual_file"></label>
-      <div class="field-row"><input id="m-file" type="text" dir="ltr" autocomplete="off"><button id="m-file-pick" type="button" class="btn" data-i18n="browse"></button></div>
-      <label for="m-title" data-i18n="manual_title_field"></label>
-      <input id="m-title" type="text" maxlength="200" dir="auto" required>
-      <div class="price-fields">
-        <label for="m-year" data-i18n="manual_year"></label>
-        <input id="m-year" type="text" maxlength="9" dir="ltr" inputmode="numeric">
-        <label for="m-kind" data-i18n="manual_kind"></label>
-        <select id="m-kind"><option value="movie" data-i18n="manual_kind_movie"></option><option value="series" data-i18n="manual_kind_series"></option></select>
-        <label for="m-runtime" data-i18n="manual_runtime"></label>
-        <input id="m-runtime" type="text" maxlength="30" dir="auto">
-        <label for="m-country" data-i18n="manual_country"></label>
-        <input id="m-country" type="text" maxlength="120" dir="auto">
-        <label for="m-director" data-i18n="director"></label>
-        <input id="m-director" type="text" maxlength="200" dir="auto">
-        <label for="m-actors" data-i18n="actors"></label>
-        <input id="m-actors" type="text" maxlength="400" dir="auto">
+    <form id="manual-form" class="sheet-form">
+      <div class="sheet-body">
+        <section id="m-source" class="manual-section">
+          <label for="m-file" data-i18n="manual_file"></label>
+          <div class="field-row manual-path">
+            <input id="m-file" name="file" type="text" dir="ltr" autocomplete="off" required>
+            <button id="m-file-pick" type="button" class="btn" data-i18n="manual_choose_file"></button>
+            <button id="m-folder-pick" type="button" class="btn" data-i18n="manual_choose_folder"></button>
+          </div>
+        </section>
+        <section id="m-online" class="manual-section manual-online" aria-labelledby="m-online-title">
+          <h3 id="m-online-title" data-i18n="manual_online"></h3>
+          <label for="m-link" data-i18n="manual_imdb_link"></label>
+          <div class="field-row manual-path">
+            <input id="m-link" name="imdb" type="text" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" maxlength="350" aria-describedby="m-online-hint">
+            <button id="m-fetch" type="button" class="btn" data-i18n="manual_fetch"></button>
+          </div>
+          <p id="m-online-hint" class="help" data-i18n="manual_online_hint"></p>
+          <p id="m-lookup-msg" class="msg" role="status"></p>
+        </section>
+        <fieldset id="m-fields" class="manual-section manual-fields">
+          <legend data-i18n="manual_details"></legend>
+          <div class="manual-grid">
+            <div class="manual-wide">
+              <label for="m-title" data-i18n="manual_title_field"></label>
+              <input id="m-title" name="title" type="text" maxlength="200" dir="auto" required>
+            </div>
+            <div class="manual-field">
+              <label for="m-year" data-i18n="manual_year"></label>
+              <input id="m-year" name="year" type="text" maxlength="9" dir="ltr">
+            </div>
+            <div class="manual-field">
+              <label for="m-kind" data-i18n="manual_kind"></label>
+              <select id="m-kind" name="kind"><option value="movie" data-i18n="manual_kind_movie"></option><option value="series" data-i18n="manual_kind_series"></option></select>
+            </div>
+            <div class="manual-field">
+              <label for="m-runtime" data-i18n="manual_runtime"></label>
+              <input id="m-runtime" name="runtime" type="text" maxlength="30" dir="auto">
+            </div>
+            <div class="manual-field">
+              <label for="m-country" data-i18n="manual_country"></label>
+              <input id="m-country" name="country" type="text" maxlength="120" dir="auto">
+            </div>
+            <div class="manual-field">
+              <label for="m-director" data-i18n="director"></label>
+              <input id="m-director" name="director" type="text" maxlength="200" dir="auto">
+            </div>
+            <div class="manual-field">
+              <label for="m-actors" data-i18n="actors"></label>
+              <input id="m-actors" name="actors" type="text" maxlength="400" dir="auto">
+            </div>
+            <div class="manual-field">
+              <label for="m-rating" data-i18n="rating"></label>
+              <input id="m-rating" name="rating" type="text" maxlength="10" inputmode="decimal" dir="ltr">
+            </div>
+            <div class="manual-field">
+              <label for="m-rated" data-i18n="rated"></label>
+              <input id="m-rated" name="rated" type="text" maxlength="30" dir="ltr">
+            </div>
+            <div class="manual-field" id="m-seasons-field" hidden>
+              <label for="m-seasons" data-i18n="manual_seasons"></label>
+              <input id="m-seasons" name="seasons" type="text" maxlength="4" inputmode="numeric" dir="ltr" pattern="[0-9]{1,4}">
+            </div>
+            <div class="manual-wide">
+              <label for="m-awards" data-i18n="awards"></label>
+              <input id="m-awards" name="awards" type="text" maxlength="500" dir="auto">
+            </div>
+          </div>
+          <h3 id="m-genres-heading" data-i18n="genres"></h3>
+          <div id="m-genres" class="chips" role="group" aria-labelledby="m-genres-heading"></div>
+          <label for="m-genres-extra" data-i18n="manual_genres_extra"></label>
+          <input id="m-genres-extra" name="genres" type="text" maxlength="500" dir="auto">
+          <label for="m-plot" data-i18n="plot"></label>
+          <textarea id="m-plot" name="plot" rows="4" maxlength="4000" dir="auto"></textarea>
+          <label id="m-online-poster-row" class="manual-check" hidden>
+            <input id="m-online-poster" type="checkbox">
+            <span data-i18n="manual_online_poster"></span>
+          </label>
+          <label for="m-poster" data-i18n="manual_poster"></label>
+          <div class="field-row manual-path">
+            <input id="m-poster" name="poster" type="text" dir="ltr" autocomplete="off">
+            <button id="m-poster-pick" type="button" class="btn" data-i18n="browse"></button>
+          </div>
+        </fieldset>
+        <div id="m-newfile" class="manual-section" hidden>
+          <label for="m-file2" data-i18n="manual_newfile"></label>
+          <div class="field-row manual-path"><input id="m-file2" name="new-file" type="text" dir="ltr" autocomplete="off"><button id="m-file2-pick" type="button" class="btn" data-i18n="browse"></button></div>
+          <p class="help" data-i18n="manual_newfile_hint"></p>
+        </div>
       </div>
-      <h3 data-i18n="genres"></h3>
-      <div id="m-genres" class="chips" role="group"></div>
-      <input id="m-genres-extra" type="text" maxlength="120" dir="auto" data-i18n-placeholder="manual_genres_extra" aria-label="genres">
-      <label for="m-plot" data-i18n="plot"></label>
-      <textarea id="m-plot" rows="4" maxlength="4000" dir="auto"></textarea>
-      <label for="m-poster" data-i18n="manual_poster"></label>
-      <div class="field-row"><input id="m-poster" type="text" dir="ltr" autocomplete="off"><button id="m-poster-pick" type="button" class="btn" data-i18n="browse"></button></div>
-      <div id="m-newfile" hidden>
-        <label for="m-file2" data-i18n="manual_newfile"></label>
-        <div class="field-row"><input id="m-file2" type="text" dir="ltr" autocomplete="off"><button id="m-file2-pick" type="button" class="btn" data-i18n="browse"></button></div>
-        <p class="help" data-i18n="manual_newfile_hint"></p>
-      </div>
-      <p id="manual-msg" class="msg" role="alert"></p>
-      <div class="row">
-        <button type="submit" class="btn primary" data-i18n="manual_save"></button>
+      <footer class="sheet-foot">
+        <p id="manual-msg" role="status"></p>
         <button id="manual-cancel" type="button" class="btn" data-i18n="close"></button>
-      </div>
+        <button id="manual-save" type="submit" class="btn primary" data-i18n="manual_save"></button>
+      </footer>
     </form>
   </dialog>
   <dialog id="folders-dlg" class="sheet" aria-labelledby="folders-title">
@@ -198,62 +273,108 @@
 
   <dialog id="copy-dlg" class="sheet" aria-labelledby="copy-title">
     <header class="sheet-head">
-      <h2 id="copy-title" data-i18n="copy_title"></h2>
+      <div class="copy-heading">
+        <span class="copy-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm9 9-9 5-9-5m18 4-9 5-9-5"/></svg></span>
+        <h2 id="copy-title" data-i18n="copy_list"></h2>
+      </div>
       <button id="copy-x" type="button" class="icon-btn" data-i18n-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </header>
     <div class="sheet-body">
-      <div class="field-row">
-        <select id="copy-list" data-i18n-label="copy_lists"></select>
-        <button id="copy-new" type="button" class="btn" data-i18n="copy_new_list"></button>
-        <button id="copy-del" type="button" class="btn" data-i18n="copy_delete_list"></button>
-      </div>
-      <ul id="copy-items" class="plain"></ul>
-      <p id="copy-empty" class="help" data-i18n="copy_empty"></p>
-      <div>
-        <label for="copy-name" data-i18n="copy_folder_name"></label>
-        <input id="copy-name" type="text" maxlength="100" dir="auto" autocomplete="off">
-      </div>
-      <div>
-        <label for="copy-customer" data-i18n="order_customer"></label>
-        <div class="field-row">
-          <input id="copy-customer" type="text" maxlength="80" dir="auto" list="customer-suggest" autocomplete="off" data-i18n-placeholder="order_customer_ph">
-          <input id="copy-phone" type="text" maxlength="30" dir="ltr" autocomplete="off" data-i18n-placeholder="order_phone_ph">
+      <div class="copy-layout">
+        <section class="copy-queue" aria-labelledby="copy-queue-title">
+          <div class="copy-section-head">
+            <h3 id="copy-queue-title" data-i18n="copy_selected"></h3>
+            <span id="copy-count" class="copy-count" aria-hidden="true">0</span>
+          </div>
+          <div class="copy-list-tools">
+            <select id="copy-list" dir="auto" data-i18n-label="copy_lists" autofocus></select>
+            <button id="copy-new" type="button" class="btn" data-i18n="copy_new_list"></button>
+            <button id="copy-del" type="button" class="btn ghost" data-i18n="copy_delete_list"></button>
+          </div>
+          <ul id="copy-items" class="plain" aria-labelledby="copy-queue-title"></ul>
+          <p id="copy-empty" class="copy-empty" data-i18n="copy_empty"></p>
+        </section>
+        <div class="copy-setup">
+          <section aria-labelledby="copy-destination-title">
+            <h3 id="copy-destination-title" data-i18n="copy_dest"></h3>
+            <div class="copy-field">
+              <label for="copy-name" data-i18n="copy_folder_name"></label>
+              <input id="copy-name" name="folder" type="text" maxlength="100" dir="auto" autocomplete="off">
+            </div>
+            <div class="copy-field">
+              <label for="copy-dest" data-i18n="copy_destination_folder"></label>
+              <div class="field-row">
+                <input id="copy-dest" name="destination" type="text" readonly dir="ltr" autocomplete="off" aria-describedby="copy-cap copy-eta" data-i18n-placeholder="copy_no_dest">
+                <button id="copy-browse" type="button" class="btn" data-i18n="browse"></button>
+              </div>
+            </div>
+            <div id="copy-removable" class="chips"></div>
+            <p id="copy-cap" class="help" role="status"></p>
+            <p id="copy-eta" class="help" role="status" hidden></p>
+          </section>
+
+          <section aria-labelledby="copy-customer-title">
+            <h3 id="copy-customer-title" data-i18n="order_customer"></h3>
+            <div class="copy-fields">
+              <div class="copy-field">
+                <label for="copy-customer" data-i18n="order_customer_ph"></label>
+                <input id="copy-customer" name="customer" type="text" maxlength="80" dir="auto" list="customer-suggest" autocomplete="off">
+              </div>
+              <div class="copy-field">
+                <label for="copy-phone" data-i18n="order_phone_ph"></label>
+                <input id="copy-phone" name="phone" type="tel" maxlength="30" dir="ltr" autocomplete="off">
+              </div>
+              <div class="copy-field copy-note-field">
+                <label for="copy-note" data-i18n="order_note_ph"></label>
+                <input id="copy-note" name="note" type="text" maxlength="200" dir="auto" autocomplete="off">
+              </div>
+            </div>
+            <p id="copy-debt" class="help bad copy-warning" role="status" hidden></p>
+            <p id="copy-warn" class="help bad copy-warning" role="alert" hidden></p>
+          </section>
+
+          <div id="copy-price" role="status" hidden>
+            <ul id="copy-price-lines" class="plain price-lines"></ul>
+            <p id="copy-price-total" class="price"></p>
+          </div>
         </div>
-        <input id="copy-note" type="text" maxlength="200" dir="auto" autocomplete="off" data-i18n-placeholder="order_note_ph">
-        <input id="copy-paid" type="text" inputmode="numeric" maxlength="14" dir="ltr" autocomplete="off" data-i18n-placeholder="order_paid_ph">
-        <p id="copy-debt" class="help bad" role="status" hidden></p>
-        <p id="copy-warn" class="help bad" role="alert" hidden></p>
       </div>
-      <div>
-        <label for="copy-dest" data-i18n="copy_dest"></label>
-        <div class="field-row">
-          <input id="copy-dest" type="text" readonly dir="ltr" data-i18n-placeholder="copy_no_dest">
-          <button id="copy-browse" type="button" class="btn" data-i18n="browse"></button>
+
+      <section class="copy-history" aria-labelledby="copy-history-title">
+        <div class="copy-section-head">
+          <h3 id="copy-history-title" data-i18n="copies_title"></h3>
         </div>
-      </div>
-      <div id="copy-removable" class="chips"></div>
-      <p id="copy-info" class="help" role="status"></p>
-      <p id="copy-cap" class="help" role="status"></p>
-      <p id="copy-eta" class="help" role="status" hidden></p>
-      <div id="copy-price" role="status" hidden>
-        <ul id="copy-price-lines" class="plain price-lines"></ul>
-        <p id="copy-price-total" class="price"></p>
-      </div>
-      <ul id="copy-skipped" class="plain"></ul>
-      <progress id="copy-bar" max="100" value="0" hidden></progress>
-      <p id="copy-msg" role="status"></p>
-      <p id="copy-speed" class="help" role="status" hidden></p>
-      <div id="copy-after" class="row" hidden></div>
-      <section>
-        <h3 data-i18n="copies_title"></h3>
         <ul id="copy-done" class="plain"></ul>
-        <p id="copy-done-empty" class="help" data-i18n="copies_empty"></p>
+        <p id="copy-done-empty" class="copy-empty" data-i18n="copies_empty"></p>
       </section>
     </div>
-    <footer class="sheet-foot">
-      <button id="copy-clear" type="button" class="btn" data-i18n="copy_clear"></button>
-      <button id="copy-go" type="button" class="btn primary" data-i18n="copy_start"></button>
+    <footer class="sheet-foot copy-footer">
+      <div class="copy-operation">
+        <progress id="copy-bar" max="100" value="0" aria-labelledby="copy-title" hidden></progress>
+        <p id="copy-msg" role="status" dir="auto"></p>
+        <p id="copy-speed" class="help" role="status" hidden></p>
+        <div id="copy-after" class="row" hidden></div>
+      </div>
+      <details class="copy-skipped" hidden>
+        <summary data-i18n="copy_skipped_title"></summary>
+        <ul id="copy-skipped" class="plain"></ul>
+      </details>
+      <div class="copy-footer-row">
+        <p id="copy-info" class="help" role="status"></p>
+        <div class="copy-actions">
+          <button id="copy-clear" type="button" class="btn ghost" data-i18n="copy_clear"></button>
+          <button id="copy-go" type="button" class="btn primary" data-i18n="copy_start"></button>
+        </div>
+      </div>
     </footer>
+  </dialog>
+
+  <dialog id="cinema-list-dlg" class="sheet" aria-labelledby="cinema-list-title">
+    <header class="sheet-head">
+      <h2 id="cinema-list-title" data-i18n="cat_title"></h2>
+      <button id="cinema-list-x" type="button" class="icon-btn" data-i18n-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div id="cinema-list-body" class="sheet-body"></div>
   </dialog>
 
   <dialog id="rep-dlg" class="sheet" aria-labelledby="rep-title">
@@ -282,12 +403,6 @@
         <label for="set-patterns" data-i18n="settings_patterns"></label>
         <textarea id="set-patterns" rows="4" dir="ltr"></textarea>
         <p class="help" data-i18n="settings_patterns_hint"></p>
-        <label for="set-ignore" data-i18n="settings_ignore"></label>
-        <textarea id="set-ignore" rows="3" dir="ltr"></textarea>
-        <p class="help" data-i18n="settings_ignore_hint"></p>
-        <label for="set-collections" data-i18n="settings_collections"></label>
-        <textarea id="set-collections" rows="3" dir="ltr"></textarea>
-        <p class="help" data-i18n="settings_collections_hint"></p>
         <h3 class="set-h" data-i18n="set_g_translate"></h3>
         <label for="set-email" data-i18n="translate_email"></label>
         <input id="set-email" type="text" dir="ltr" autocomplete="off">
@@ -320,10 +435,6 @@
           </div>
           <p id="calc-out" class="calc-out" role="status" aria-live="polite"></p>
         </div>
-        <h3 class="set-h" data-i18n="hidden_title"></h3>
-        <p class="help" data-i18n="hidden_hint"></p>
-        <ul id="hidden-list" class="plain"></ul>
-        <p id="hidden-none" class="help" data-i18n="hidden_none"></p>
         <h3 class="set-h" data-i18n="set_g_backup"></h3>
         <div class="row">
           <button id="backup-export" type="button" class="btn" data-i18n="backup_export"></button>
@@ -336,9 +447,25 @@
         <p class="help" data-i18n="phone_hint"></p>
         <div id="phone-box" class="phone-box" hidden>
           <img id="phone-qr" alt="" width="160" height="160">
-          <p id="phone-url" dir="ltr"></p>
+          <a id="phone-url" class="phone-link" dir="ltr"></a>
         </div>
         <p id="phone-note" class="help" role="status" hidden></p>
+        <fieldset class="catalog-code-settings">
+          <legend data-i18n="catalog_code_title"></legend>
+          <label class="catalog-code-toggle">
+            <input id="set-catalog-code" type="checkbox">
+            <span data-i18n="catalog_code_enable"></span>
+          </label>
+          <div id="catalog-code-options">
+            <label for="set-catalog-code-minutes" data-i18n="catalog_code_minutes"></label>
+            <input id="set-catalog-code-minutes" name="catalogCodeMinutes" type="number" min="1" max="1440" step="1" dir="ltr" required aria-describedby="catalog-code-help">
+            <p id="catalog-code-help" class="help" data-i18n="catalog_code_help"></p>
+          </div>
+          <p id="catalog-code-current" class="catalog-code-current" hidden>
+            <span data-i18n="catalog_code_current"></span>
+            <output id="catalog-code-number" dir="ltr" aria-live="polite"></output>
+          </p>
+        </fieldset>
         <div id="internet-box" hidden>
           <div class="row"><button id="internet-toggle" type="button" class="btn"></button></div>
           <p class="help" data-i18n="internet_hint"></p>
@@ -374,6 +501,7 @@
   <script src="i18n.js"></script>
   <script src="timepicker.js"></script>
   <script src="timemath.js"></script>
+  <script src="reportdates.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

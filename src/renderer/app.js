@@ -32,7 +32,6 @@
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
-    link: '<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   };
   function icon(name) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -346,25 +345,81 @@
     }
     setStatus(t('sel_copied', { n }));
   });
+  $('pl-picker-x').addEventListener('click', () => $('pl-picker-dlg').close());
+
+  async function openPlaylistPicker(entry) {
+    const dlg = $('pl-picker-dlg');
+    const form = $('pl-picker-form');
+    const submit = $('pl-picker-add');
+    const note = $('pl-picker-note');
+    const choices = h('ul', { class: 'plain' });
+    const active = () => dlg.open && choices.isConnected;
+
+    $('pl-picker-entry').textContent = shownTitle(entry);
+    $('pl-picker-choices').replaceChildren(choices);
+    note.textContent = t('pl_picker_loading');
+    submit.disabled = true;
+    form.onchange = () => { submit.disabled = false; note.textContent = ''; };
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const id = new FormData(form).get('playlist');
+      if (id === null) return;
+      submit.disabled = true;
+      const radios = Array.from(choices.querySelectorAll('input'));
+      radios.forEach((radio) => { radio.disabled = true; });
+      try {
+        const result = await api.addToPlaylist(Number(id), [entry.key]);
+        if (result.ok && result.added) {
+          if (active()) dlg.close();
+          setStatus(t('pl_added'));
+        } else if (active()) {
+          note.textContent = t(result.ok ? 'pl_already' : `pl_err_${result.error}`);
+        }
+      } catch {
+        if (active()) note.textContent = t('pl_picker_save_failed');
+      } finally {
+        if (active()) {
+          radios.forEach((radio) => { radio.disabled = false; });
+          submit.disabled = false;
+        }
+      }
+    };
+    dlg.showModal();
+
+    try {
+      const lists = await api.getPlaylists();
+      if (!active()) return;
+      note.textContent = '';
+      for (const list of lists) {
+        choices.append(h('li', {}, h('label', { class: 'member playlist-choice' },
+          h('input', { type: 'radio', name: 'playlist', value: list.id }),
+          h('span', { dir: 'auto' }, list.name))));
+      }
+      if (!lists.length) {
+        note.textContent = t('pl_picker_empty');
+        choices.replaceChildren(h('li', {}, h('button', {
+          type: 'button', class: 'btn', onclick: () => { dlg.close(); openPlaylists(); },
+        }, t('pl_title'))));
+      }
+    } catch {
+      if (active()) note.textContent = t('pl_picker_load_failed');
+    }
+  }
+
   // in the film drawer: put this film in a collection, or start one from its series
   function playlistSection(e) {
     const box = h('section', { class: 'mytags' });
     const note = h('p', { class: 'msg', role: 'alert' });
-    const select = h('select', { 'aria-label': t('pl_title') });
-    const add = h('button', { type: 'button', class: 'btn', onclick: async () => {
-      const r = await api.addToPlaylist(Number(select.value), [e.key]);
-      note.textContent = r.ok ? t(r.added ? 'pl_added' : 'pl_already') : t(`pl_err_${r.error}`);
-    } }, icon('check'), t('pl_add'));
+    const add = h('button', {
+      type: 'button', class: 'btn', 'aria-haspopup': 'dialog', onclick: () => openPlaylistPicker(e),
+    }, icon('check'), t('pl_add'));
     const series = h('button', { type: 'button', class: 'btn', onclick: async () => {
       const r = await api.createPlaylistFromRelated(e.key);
       if (!r.ok) { note.textContent = t(`pl_err_${r.error}`); return; }
       await openPlaylists(r.id);
     } }, icon('layers'), t('pl_from_series'));
-    api.getPlaylists().then((lists) => {
-      select.replaceChildren(...lists.map((p) => h('option', { value: String(p.id) }, p.name)));
-      select.hidden = add.hidden = !lists.length;
-    });
-    box.append(h('h3', {}, t('pl_title')), h('div', { class: 'field-row' }, select, add, series), note);
+    box.append(h('h3', {}, t('pl_title')), h('div', { class: 'hero-actions' }, add, series), note);
     return box;
   }
 
@@ -443,66 +498,169 @@
   // ---- a film typed in by hand (and the same form to edit it) ------------------
   const DEFAULT_GENRES = ['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Music', 'Mystery', 'Romance', 'Sci-Fi', 'Thriller', 'War', 'Western'];
   const VIDEO_EXT = ['mkv', 'mp4', 'avi', 'mov', 'wmv', 'm4v', 'ts', 'm2ts', 'mpg', 'mpeg', 'flv', 'webm', 'iso', 'vob'];
-  let manualEntry = null; // null = adding a new film, else the manual entry being edited
+  let manualEntry = null;
   let manualGenres = new Set();
+  let manualPosterUrl = null;
+  let manualRevision = 0;
+  let manualSaving = false;
+  const MANUAL_FIELDS = { title: 'title', year: 'year', runtime: 'runtime', country: 'country', director: 'director',
+    actors: 'actors', plot: 'plot', rating: 'rating', rated: 'rated', awards: 'awards', totalSeasons: 'seasons' };
+
   function paintManualGenres() {
-    const names = [...new Set([...DEFAULT_GENRES, ...manualGenres])];
-    $('m-genres').replaceChildren(...names.map((g) => h('button', {
+    $('m-genres').replaceChildren(...DEFAULT_GENRES.map((g) => h('button', {
       type: 'button', class: 'chip', 'aria-pressed': String(manualGenres.has(g)),
-      onclick: () => { if (manualGenres.has(g)) manualGenres.delete(g); else manualGenres.add(g); paintManualGenres(); },
+      onclick: (ev) => {
+        if (manualGenres.has(g)) manualGenres.delete(g); else manualGenres.add(g);
+        ev.currentTarget.setAttribute('aria-pressed', String(manualGenres.has(g)));
+      },
     }, genreName(g))));
   }
-  function openManual(entry = null) {
-    manualEntry = entry;
-    const known = new Set(entry?.genreList ?? []);
-    manualGenres = new Set([...known].filter((g) => DEFAULT_GENRES.includes(g)));
-    const set = (id, v) => { $(id).value = v ?? ''; };
-    $('manual-title').textContent = t(entry ? 'manual_edit' : 'manual_new');
-    set('m-file', ''); set('m-title', entry?.title); set('m-year', entry?.year); set('m-runtime', entry?.runtime); set('m-country', entry?.country);
-    set('m-director', entry?.director); set('m-actors', entry?.actors); set('m-plot', entry?.plot); set('m-poster', ''); set('m-file2', '');
-    set('m-genres-extra', [...known].filter((g) => !DEFAULT_GENRES.includes(g)).join(', '));
-    $('m-kind').value = entry?.kind === 'series' ? 'series' : 'movie';
-    $('m-file-label').hidden = !!entry;
-    $('m-file').closest('.field-row').hidden = !!entry;
-    $('m-newfile').hidden = !entry;
-    $('manual-msg').textContent = '';
+
+  function setManualGenres(genres) {
+    manualGenres = new Set(genres.filter((g) => DEFAULT_GENRES.includes(g)));
+    $('m-genres-extra').value = genres.filter((g) => !DEFAULT_GENRES.includes(g)).join(', ');
     paintManualGenres();
-    if (!$('manual-dlg').open) $('manual-dlg').showModal();
-    $('m-title').focus();
   }
+
+  function setManualKind(kind) {
+    const series = kind === 'series';
+    $('m-kind').value = series ? 'series' : 'movie';
+    $('m-seasons-field').hidden = !series;
+    $('m-seasons').disabled = !series;
+  }
+
+  function setManualLookupBusy(busy) {
+    $('m-link').readOnly = busy;
+    $('m-fetch').disabled = busy;
+    $('m-fetch').textContent = t(busy ? 'manual_online_loading' : 'manual_fetch');
+    $('m-fields').disabled = busy;
+    $('manual-save').disabled = busy;
+  }
+
+  function openManual(entry = null) {
+    ++manualRevision;
+    manualEntry = entry;
+    manualPosterUrl = null;
+    for (const [name, id] of Object.entries(MANUAL_FIELDS)) $('m-' + id).value = entry?.[name] ?? '';
+    for (const id of ['file', 'file2', 'poster', 'link']) $('m-' + id).value = '';
+    setManualKind(entry?.kind);
+    setManualGenres(entry?.genreList ?? []);
+    $('m-source').hidden = !!entry;
+    $('m-file').disabled = !!entry;
+    $('m-online').hidden = !!entry;
+    $('m-newfile').hidden = !entry;
+    $('m-online-poster-row').hidden = true;
+    $('m-online-poster').checked = false;
+    $('m-lookup-msg').replaceChildren();
+    $('m-lookup-msg').classList.remove('bad');
+    $('manual-msg').replaceChildren();
+    $('manual-title').textContent = t(entry ? 'manual_edit' : 'manual_new');
+    $('manual-save').textContent = t(entry ? 'manual_save' : 'manual_add_confirm');
+    setManualLookupBusy(false);
+    if (!$('manual-dlg').open) $('manual-dlg').showModal();
+    $(entry ? 'm-title' : 'm-file-pick').focus();
+  }
+
+  async function lookupManual() {
+    if ($('m-fetch').disabled) return;
+    const revision = manualRevision;
+    const msg = $('m-lookup-msg');
+    const link = $('m-link');
+    msg.classList.remove('bad');
+    if (!link.value.trim()) {
+      msg.classList.add('bad');
+      msg.textContent = t('manual_online_invalid_link');
+      link.focus();
+      return;
+    }
+    msg.replaceChildren();
+    setManualLookupBusy(true);
+    let result;
+    try { result = await api.lookupManualFilm(link.value.trim()); }
+    catch { result = { ok: false, error: 'network' }; }
+    if (revision !== manualRevision || !$('manual-dlg').open) return;
+    setManualLookupBusy(false);
+    if (!result.ok) {
+      msg.classList.add('bad');
+      msg.textContent = t(`manual_online_${result.error}`);
+      link.focus();
+      return;
+    }
+    for (const [name, id] of Object.entries(MANUAL_FIELDS)) {
+      if (result.fields[name] != null && result.fields[name] !== '') $('m-' + id).value = result.fields[name];
+    }
+    setManualKind(result.fields.type);
+    if (result.fields.genres) setManualGenres(result.fields.genres.split(', '));
+    manualPosterUrl = result.posterUrl;
+    $('m-online-poster-row').hidden = !manualPosterUrl;
+    $('m-online-poster').checked = !!manualPosterUrl;
+    msg.textContent = t('manual_online_ready');
+  }
+
   $('manual-btn').addEventListener('click', () => openManual());
   $('manual-x').addEventListener('click', () => $('manual-dlg').close());
   $('manual-cancel').addEventListener('click', () => $('manual-dlg').close());
-  const pickInto = (btn, input, name, extensions) => $(btn).addEventListener('click', async () => { const p = await api.pickOpenFile([{ name, extensions }]); if (p) $(input).value = p; });
+  $('manual-dlg').addEventListener('close', () => { ++manualRevision; });
+  $('manual-dlg').addEventListener('cancel', (event) => { if (manualSaving) event.preventDefault(); });
+  $('m-kind').addEventListener('change', (event) => setManualKind(event.target.value));
+  $('m-fetch').addEventListener('click', lookupManual);
+  $('m-link').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); lookupManual(); }
+  });
+  const pickInto = (btn, input, name, extensions) => $(btn).addEventListener('click', async () => {
+    const revision = manualRevision;
+    const file = await api.pickOpenFile([{ name, extensions }]);
+    if (file && revision === manualRevision && $('manual-dlg').open) $(input).value = file;
+  });
   pickInto('m-file-pick', 'm-file', 'Video', VIDEO_EXT);
   pickInto('m-file2-pick', 'm-file2', 'Video', VIDEO_EXT);
   pickInto('m-poster-pick', 'm-poster', 'Image', ['jpg', 'jpeg', 'png', 'webp']);
+  $('m-folder-pick').addEventListener('click', async () => {
+    const revision = manualRevision;
+    const folder = await api.pickFolder();
+    if (folder && revision === manualRevision && $('manual-dlg').open) $('m-file').value = folder;
+  });
+
+  function setManualSaving(busy) {
+    manualSaving = busy;
+    for (const id of ['manual-save', 'manual-x', 'manual-cancel', 'm-fields', 'm-fetch', 'm-file-pick', 'm-folder-pick', 'm-file2-pick']) $(id).disabled = busy;
+    for (const id of ['m-file', 'm-file2', 'm-link']) $(id).readOnly = busy;
+    $('manual-save').textContent = t(busy ? 'manual_saving' : manualEntry ? 'manual_save' : 'manual_add_confirm');
+  }
+
   $('manual-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    if ($('manual-save').disabled || manualSaving) return;
     const msg = $('manual-msg');
+    msg.replaceChildren();
     const extra = $('m-genres-extra').value.split(/[,،]/).map((x) => x.trim()).filter(Boolean);
     const info = {
-      title: $('m-title').value, year: $('m-year').value, kind: $('m-kind').value, genres: [...manualGenres, ...extra], plot: $('m-plot').value,
-      director: $('m-director').value, actors: $('m-actors').value, runtime: $('m-runtime').value, country: $('m-country').value, posterPath: $('m-poster').value.trim(),
+      ...Object.fromEntries(Object.entries(MANUAL_FIELDS).map(([name, id]) => [name, $('m-' + id).value])),
+      kind: $('m-kind').value, genres: [...manualGenres, ...extra], posterPath: $('m-poster').value.trim(),
     };
-    const fail = (r) => { msg.textContent = t(`manual_err_${r.error}`); };
-    let key;
-    if (manualEntry) {
-      const r = await api.updateManualFilm(manualEntry.key, info);
-      if (!r.ok) return fail(r);
-      const more = $('m-file2').value.trim();
-      if (more) { const p = await api.addManualPath(manualEntry.key, more); if (!p.ok) return fail(p); }
-      key = manualEntry.key;
-    } else {
-      const r = await api.addManualFilm({ ...info, filePath: $('m-file').value.trim() });
-      if (!r.ok) return fail(r);
-      key = r.key;
+    let key, result;
+    setManualSaving(true);
+    try {
+      if (manualEntry) {
+        key = manualEntry.key;
+        result = await api.updateManualFilm(key, info);
+        const more = $('m-file2').value.trim();
+        if (result.ok && more) result = await api.addManualPath(key, more);
+      } else {
+        result = await api.addManualFilm({ ...info, filePath: $('m-file').value.trim(), onlinePoster: $('m-online-poster').checked ? manualPosterUrl : null });
+        key = result.key;
+      }
+    } catch {
+      result = { ok: false, error: 'save_failed' };
+    } finally {
+      setManualSaving(false);
     }
+    if (!result.ok) { msg.textContent = t(`manual_err_${result.error}`); return; }
     $('manual-dlg').close();
     await resetView();
     state.selected = key;
     await renderDetail();
-    setStatus(t('manual_saved'));
+    setStatus(t(result.posterMissing ? 'manual_saved_no_poster' : 'manual_saved'));
   });
 
   function appendChunk() {
@@ -661,47 +819,6 @@
     return [el, note];
   }
 
-  function episodeRow(ep) {
-    const plot = h('p', { class: `ep-plot${ep.plot ? '' : ' muted'}`, dir: 'auto' }, ep.plot || t('episode_no_plot'));
-    return {
-      plot, text: ep.plot,
-      el: h('li', { class: 'ep' },
-        h('span', { class: 'ep-no' }, String(ep.number)),
-        h('span', { class: 'ep-name', dir: 'auto' }, ep.name || ''),
-        h('span', { class: 'ep-meta' },
-          ep.released ? h('span', { class: 'ep-date', dir: 'ltr' }, ep.released) : null,
-          ep.rating ? h('span', { class: 'ep-rate', dir: 'ltr' }, icon('star'), String(ep.rating)) : null),
-        plot),
-    };
-  }
-
-  function episodesSection(e) {
-    const box = h('section', { class: 'episodes' });
-    api.getEpisodes(e.titleId).then((seasons) => {
-      if (state.selected !== e.key || !box.isConnected || !seasons.length) return;
-      let quotaHit = false;
-      const lacking = seasons.reduce((n, s) => n + s.episodes.filter((x) => !x.plot).length, 0);
-      for (const s of seasons) {
-        const rows = s.episodes.map(episodeRow);
-        const det = h('details', {}, h('summary', {}, t('season_title', { n: s.season, m: s.episodes.length })), h('ul', { class: 'eps' }, rows.map((r) => r.el)));
-        let started = false;
-        det.addEventListener('toggle', async () => {
-          if (!det.open || started || state.lang !== 'fa') return;
-          started = true;
-          for (const r of rows) {
-            if (!r.text || quotaHit) continue;
-            const res = await translateInto(r.plot, r.text, () => det.isConnected);
-            if (res === 'quota') { quotaHit = true; box.append(h('p', { class: 'help' }, t('translate_quota'))); }
-            if (res !== 'done') break;
-          }
-        });
-        box.append(det);
-      }
-      if (lacking) box.append(h('p', { class: 'help' }, t('episodes_missing', { n: lacking })));
-    });
-    return box;
-  }
-
   function hero(e, ...text) {
     const el = h('div', { class: 'hero' },
       h('button', { class: 'icon-btn close', type: 'button', 'aria-label': t('close'), title: t('close'), onclick: () => select(null) }, icon('x')),
@@ -833,7 +950,7 @@
   const copyMsg = (text, bad = false) => { $('copy-msg').textContent = text; $('copy-msg').classList.toggle('bad', bad); };
 
   const money = (n) => `${new Intl.NumberFormat(state.lang === 'fa' ? 'fa-IR' : 'en-US').format(n)} ${t('currency')}`;
-  const dateOf = (ts, long) => new Intl.DateTimeFormat(state.lang === 'fa' ? 'fa-IR-u-ca-persian' : 'en-GB', long ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' }).format(ts);
+  const dateOf = (ts, long = false, numberingSystem) => new Intl.DateTimeFormat(state.lang === 'fa' ? 'fa-IR-u-ca-persian' : 'en-GB', { dateStyle: 'medium', timeStyle: long ? 'short' : undefined, numberingSystem }).format(ts);
 
   // The total size and the destination's free space, live while films are chosen, and the price when one is set.
   let capToken = 0;
@@ -908,25 +1025,46 @@
   }
   $('copy-customer').addEventListener('input', updateDebt);
 
+  let planToken = 0;
   async function updateCopyPlan() {
+    clearTimeout(planTimer);
+    const token = ++planToken;
     updateCapacity();
     updateDelivered();
     const name = $('copy-name').value.trim();
+    const info = $('copy-info');
+    const skipped = $('copy-skipped');
     state.copyPlan = null;
-    $('copy-info').classList.remove('bad');
-    $('copy-skipped').replaceChildren();
-    if (!state.cart.size || !name || !state.copyDest) { $('copy-info').textContent = ''; renderCopy(); return; }
-    const plan = await api.planTransfer({ keys: [...state.cart.keys()], destDir: state.copyDest, name, picks: picksNow() });
-    if ($('copy-name').value.trim() !== name) return; // typing went on while the plan was computed
-    state.copyPlan = plan;
-    if (!plan.ok) {
-      $('copy-info').classList.add('bad');
-      $('copy-info').textContent = t(`copy_err_${plan.error}`, plan.error === 'no_space' ? { needed: size(plan.needed), free: size(plan.free) } : {});
-    } else {
-      $('copy-info').textContent = plan.jobs.length ? t('copy_summary', { n: plan.jobs.length, size: size(plan.bytes) }) : t('copy_err_nothing');
-      $('copy-skipped').replaceChildren(...plan.skipped.map((x) => h('li', { dir: 'auto' }, t('copy_skip', { title: x.title, reason: t(`copy_skip_${x.reason}`) }))));
+    info.classList.remove('bad');
+    skipped.replaceChildren();
+    skipped.parentElement.hidden = true;
+    skipped.parentElement.open = false;
+
+    if (!state.cart.size || !name || !state.copyDest) {
+      info.textContent = !state.cart.size ? '' : t(!name ? 'copy_enter_name' : 'copy_choose_dest');
+      renderCopyActions();
+      return;
     }
-    renderCopy();
+
+    info.textContent = t('copy_checking_plan');
+    renderCopyActions();
+    let plan;
+    try {
+      plan = await api.planTransfer({ keys: [...state.cart.keys()], destDir: state.copyDest, name, picks: picksNow() });
+    } catch {
+      plan = { ok: false, error: 'busy' };
+    }
+    if (token !== planToken) return;
+    state.copyPlan = plan;
+    info.classList.toggle('bad', !plan.ok || !plan.jobs.length);
+    if (!plan.ok) {
+      info.textContent = t(`copy_err_${plan.error}`, plan.error === 'no_space' ? { needed: size(plan.needed), free: size(plan.free) } : {});
+    } else {
+      info.textContent = plan.jobs.length ? t('copy_summary', { n: plan.jobs.length, size: size(plan.bytes) }) : t('copy_err_nothing');
+      skipped.replaceChildren(...plan.skipped.map((x) => h('li', { dir: 'auto' }, t('copy_skip', { title: x.title, reason: t(`copy_skip_${x.reason}`) }))));
+      skipped.parentElement.hidden = !plan.skipped.length;
+    }
+    renderCopyActions();
   }
 
   // the customer's choice of seasons / episodes, for the films that are in the list on screen
@@ -941,16 +1079,38 @@
 
   function renderCopy() {
     renderListSelect();
-    $('copy-items').replaceChildren(...[...state.cart].map(([key, title]) => h('li', { class: state.delivered[key] ? 'dup' : '' },
-      h('span', { dir: 'auto' }, title, currentList()?.picks[key] ? h('small', { class: 'dup-note' }, ` · ${pickText(currentList().picks[key])}`) : null, state.delivered[key] ? h('small', { class: 'dup-note' }, ` · ${t('order_dup_item', { date: dateOf(state.delivered[key].created) })}`) : null),
-      h('button', { type: 'button', class: 'icon-btn x', 'aria-label': t('copy_item_remove', { title }), title: t('copy_item_remove', { title }),
-        onclick: () => { toggleCart(key, title); updateCopyPlan(); } }, icon('x')))));
+    const items = $('copy-items');
+    const focusedKey = items.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
+    const focusedIndex = focusedKey === undefined ? -1 : [...items.children].findIndex((row) => row.dataset.key === focusedKey);
+    const picks = currentList()?.picks ?? {};
+    items.replaceChildren(...[...state.cart].map(([key, title]) => {
+      const delivered = state.delivered[key];
+      const selection = pickText(picks[key]);
+      return h('li', { 'data-key': key },
+        h('div', { class: 'copy-item-text' },
+          h('strong', { dir: 'auto' }, title),
+          selection ? h('small', { dir: 'auto' }, selection) : null,
+          delivered ? h('small', { class: 'copy-duplicate', dir: 'auto' }, t('order_dup_item', { date: dateOf(delivered.created, false, 'latn') })) : null),
+        h('button', { type: 'button', class: 'icon-btn x', disabled: state.copying, 'data-key': key, 'aria-label': t('copy_item_remove', { title }), title: t('copy_item_remove', { title }),
+          onclick: () => { toggleCart(key, title); updateCopyPlan(); } }, icon('x')));
+    }));
+    if (focusedIndex >= 0 && !state.copying) {
+      const buttons = [...items.querySelectorAll('button')];
+      (buttons.find((button) => button.dataset.key === focusedKey) ?? buttons[Math.min(focusedIndex, buttons.length - 1)] ?? $('copy-list')).focus({ preventScroll: true });
+    }
+    $('copy-count').textContent = state.cart.size;
     $('copy-empty').hidden = state.cart.size > 0;
+    $('copy-x').disabled = state.copying;
+    $('copy-removable').inert = state.copying;
+    $('copy-name').disabled = $('copy-browse').disabled = state.copying;
+    for (const id of ['copy-customer', 'copy-phone', 'copy-note']) $(id).disabled = state.copying;
+    renderCopyActions();
+  }
+
+  function renderCopyActions() {
     $('copy-clear').disabled = state.copying || !state.cart.size;
     $('copy-go').textContent = t(state.copying ? 'copy_cancel' : 'copy_start');
     $('copy-go').disabled = !state.copying && !(state.copyPlan?.ok && state.copyPlan.jobs.length);
-    $('copy-name').disabled = $('copy-browse').disabled = state.copying;
-    for (const id of ['copy-customer', 'copy-phone', 'copy-note', 'copy-paid']) $(id).disabled = state.copying;
   }
 
   async function runCopy() {
@@ -970,7 +1130,7 @@
     let r;
     try {
       r = await api.startTransfer({ keys: [...state.cart.keys()], destDir: state.copyDest, name: $('copy-name').value.trim(), picks: picksNow(),
-        customer: $('copy-customer').value.trim(), phone: $('copy-phone').value.trim(), note: $('copy-note').value.trim(), paid: $('copy-paid').value.trim() });
+        customer: $('copy-customer').value.trim(), phone: $('copy-phone').value.trim(), note: $('copy-note').value.trim() });
     } catch { r = { ok: false, error: 'busy' }; }
     state.copying = false;
     $('copy-bar').hidden = true;
@@ -981,7 +1141,7 @@
     else if (r.cancelled || v?.cancelled) copyMsg(t('copy_cancelled'), true);
     else if (r.failed.length) copyMsg(t('copy_failed', { titles: joinList(r.failed.map((f) => f.title)) }), true);
     else if (v?.problems.length) {
-      state.reports[state.copies.find((c) => c.state === 'problem')?.id] = reportOf(v.problems, v.failed);
+      if (state.copies.some((c) => c.id === r.copyId)) state.reports[r.copyId] = reportOf(v.problems, v.failed);
       copyMsg(t('copy_verify_bad', { titles: joinList(v.problems.map((p) => p.title)) }), true);
       renderDone();
     } else {
@@ -990,7 +1150,7 @@
       state.holdPrice = !!r.price;
       paintPrice(r.price);
       for (const key of [...state.cart.keys()]) toggleCart(key, '');
-      for (const id of ['copy-customer', 'copy-phone', 'copy-note', 'copy-paid']) $(id).value = ''; // the next customer starts empty
+      for (const id of ['copy-customer', 'copy-phone', 'copy-note']) $(id).value = ''; // the next customer starts empty
       if (currentList()) { currentList().customer = ''; currentList().phoneKeys = new Set(); saveLists(); }
     }
     refreshCustomers();
@@ -1016,11 +1176,14 @@
     $('copy-after').hidden = !buttons.length;
   }
 
-  // The invoice is built in #print-area, which only shows when printing (see the print rules in styles.css).
+  // All printable reports share the print surface, which is hidden on screen.
+  let deliveryPdfBusy = false;
   async function showInvoice(orderId) {
+    if (deliveryPdfBusy) return;
     const order = (await api.getOrders()).find((o) => o.id === orderId);
     if (!order) return;
     const shop = (await api.getSettings()).shopName;
+    if (deliveryPdfBusy) return;
     $('print-area').replaceChildren(h('article', { class: 'invoice', dir: state.lang === 'fa' ? 'rtl' : 'ltr' },
       h('header', {}, shop ? h('h1', { dir: 'auto' }, shop) : null, h('h2', {}, `${t('invoice_title')} ${order.id}`), h('p', {}, dateOf(order.created, true))),
       order.customer ? h('p', { dir: 'auto' }, `${t('order_customer')}: ${order.customer}${order.phone ? ` · ${order.phone}` : ''}`) : null,
@@ -1031,6 +1194,99 @@
       order.due > 0 ? h('p', {}, t('invoice_paid_due', { paid: money(order.paid), due: money(order.due) })) : null,
       order.note ? h('p', { dir: 'auto' }, order.note) : null));
     window.print();
+  }
+
+  function deliveryReport(rows, shop) {
+    const days = new Map();
+    const format = new Intl.NumberFormat(state.lang === 'fa' ? 'fa-IR' : 'en', { numberingSystem: 'latn' });
+    const number = (n) => format.format(n);
+    const amount = (n) => `${number(n)} ${t('currency')}`;
+    const isolated = (s) => h('bdi', {}, s);
+    const facts = (items) => items.map(([key, value], i) => [i ? ' · ' : '', t(key), ' ', isolated(value)]).flat();
+    const totals = { items: 0, price: 0, paid: 0, due: 0 };
+    let priced = false;
+    const missing = '—';
+    for (const row of rows) {
+      const day = dateOf(row.created, false, 'latn');
+      if (!days.has(day)) days.set(day, []);
+      days.get(day).push(row);
+      totals.items += row.items.length;
+      if (row.price != null) {
+        priced = true;
+        totals.price += row.price;
+        totals.paid += row.paid;
+        totals.due += row.due;
+      }
+    }
+    const first = dateOf(rows.at(-1).created, false, 'latn');
+    const last = dateOf(rows[0].created, false, 'latn');
+    const metric = (key, value) => h('div', {}, h('dt', {}, t(key)), h('dd', {}, isolated(value)));
+    const orderTable = (o) => {
+      const contact = [];
+      if (o.phone) contact.push(h('p', {}, t('delivery_report_phone'), ' ', h('bdi', { dir: 'ltr' }, o.phone)));
+      if (o.note) contact.push(h('p', {}, t('delivery_report_note'), ' ', isolated(o.note)));
+      const charges = o.price == null ? [] : [
+        ['sales_income', amount(o.price)], ['sales_paid', amount(o.paid)], ['delivery_report_due', amount(o.due)],
+      ];
+      const summary = [['delivery_report_items', number(o.items.length)], ['delivery_report_size', o.bytes ? size(o.bytes) : missing], ...charges];
+      return h('article', { class: 'delivery-order' }, h('table', {},
+        h('colgroup', {}, h('col', { class: 'delivery-title-col' }), h('col', { class: 'delivery-year-col' }), h('col')),
+        h('thead', {},
+          h('tr', {}, h('th', { colspan: 3, class: 'delivery-order-title' },
+            h('h3', {}, t('delivery_report_order', { id: o.id }), ' · ', isolated(o.customer || t('order_nameless'))),
+            h('p', {}, dateOf(o.created, true, 'latn'), ' · ', facts(summary)),
+            contact)),
+          h('tr', { class: 'delivery-columns' },
+            h('th', { scope: 'col' }, t('invoice_col_title')),
+            h('th', { scope: 'col' }, t('delivery_report_year')),
+            h('th', { scope: 'col' }, t('invoice_col_detail')))),
+        h('tbody', {}, o.items.length ? o.items.map((item) => h('tr', {},
+          h('td', {}, isolated(item.title)),
+          h('td', {}, item.kind === 'series' ? null : isolated(item.year || missing)),
+          h('td', {}, isolated(item.detail || missing)),
+        )) : h('tr', {}, h('td', { colspan: 3 }, missing)))));
+    };
+    return h('article', { class: 'delivery-report', dir: state.lang === 'fa' ? 'rtl' : 'ltr' },
+      h('header', { class: 'delivery-masthead' },
+        h('h1', {}, t('delivery_report_title')),
+        shop ? h('p', { class: 'delivery-shop' }, isolated(shop)) : null,
+        h('p', {}, t('delivery_report_at'), ' ', isolated(dateOf(Date.now(), true, 'latn'))),
+        h('p', {}, t('delivery_report_period'), ' ', isolated(first), first === last ? null : [' – ', isolated(last)])),
+      h('dl', { class: 'delivery-totals' },
+        metric('sales_orders', number(rows.length)), metric('delivery_report_items', number(totals.items)),
+        metric('sales_income', priced ? amount(totals.price) : missing), metric('sales_paid', priced ? amount(totals.paid) : missing),
+        metric('delivery_report_due', priced ? amount(totals.due) : missing)),
+      [...days].map(([day, orders]) => h('section', { class: 'delivery-day' }, h('h2', {}, day), orders.map(orderTable))));
+  }
+
+  async function saveDeliveryReport(button, status, range) {
+    if (deliveryPdfBusy) return;
+    deliveryPdfBusy = true;
+    const printArea = $('print-area');
+    let report;
+    button.disabled = true;
+    status.textContent = t('delivery_pdf_busy');
+    status.classList.remove('bad');
+    try {
+      const rows = await api.getOrders(range);
+      if (!rows.length) {
+        status.textContent = t(range.from != null || range.before != null ? 'delivery_pdf_empty_range' : 'delivery_pdf_empty');
+        return;
+      }
+      report = deliveryReport(rows, (await api.getSettings()).shopName);
+      printArea.replaceChildren(report);
+      await document.fonts.ready;
+      const result = await api.saveDeliveryPdf();
+      if (result.status === 'error') throw new Error('PDF export failed');
+      status.textContent = result.status === 'saved' ? t('delivery_pdf_saved') : '';
+    } catch {
+      status.classList.add('bad');
+      status.textContent = t('delivery_pdf_error');
+    } finally {
+      if (report?.parentNode === printArea) report.remove();
+      deliveryPdfBusy = false;
+      button.disabled = false;
+    }
   }
 
   // ---- named copy lists -----------------------------------------------------
@@ -1138,14 +1394,24 @@
     renderDone();
   }
 
+  let copyExpiryTimer;
+  $('copy-dlg').addEventListener('close', () => clearTimeout(copyExpiryTimer));
+
   function renderDone() {
-    $('copy-done-empty').hidden = state.copies.length > 0;
+    clearTimeout(copyExpiryTimer);
+    const now = Date.now();
+    const recent = state.copies.filter((c) => c.expiresAt > now);
+    if (recent.length && $('copy-dlg').open) {
+      const expiresAt = recent.reduce((earliest, c) => Math.min(earliest, c.expiresAt), Infinity);
+      copyExpiryTimer = setTimeout(renderDone, expiresAt - now);
+    }
+    $('copy-done-empty').hidden = recent.length > 0;
     const stateKey = (c) => (c.state === 'ok' ? 'ok' : c.state === 'problem' ? 'problem' : 'new');
-    $('copy-done').replaceChildren(...state.copies.map((c) => {
+    $('copy-done').replaceChildren(...recent.map((c) => {
       const report = state.reports[c.id];
       const off = state.copying;
       return h('li', { class: `done-item ${stateKey(c)}` },
-        h('div', { class: 'cal-main' },
+        h('div', { class: 'copy-done-heading' },
           h('strong', { dir: 'auto' }, c.name),
           h('span', { class: `tag st-${stateKey(c)}` }, t(`copies_state_${stateKey(c)}`)),
           h('span', { class: 'cal-when' }, t('copies_info', { n: c.files, size: size(c.bytes) }))),
@@ -1228,8 +1494,36 @@
     return box;
   }
 
+  function episodeFacts(e) {
+    const seasons = e.episodeCounts ?? [];
+    if (e.kind !== 'series' && !(e.type === 'anime' && seasons.length)) return [];
+    const number = new Intl.NumberFormat(state.lang === 'fa' ? 'fa-IR' : 'en', { numberingSystem: 'latn' });
+    const knownCount = seasons.reduce((sum, { count }) => sum + count, 0);
+    const complete = e.totalSeasons === seasons.length && seasons.every(({ season }, i) => season === i + 1);
+    const seasonCount = e.totalSeasons ? number.format(e.totalSeasons)
+      : seasons.length ? t('detail_recorded_count', { n: number.format(seasons.length) }) : '—';
+    const episodeCount = !knownCount ? '—' : complete ? number.format(knownCount)
+      : t('detail_recorded_count', { n: number.format(knownCount) });
+
+    const panel = h('div', { id: 'detail-episode-counts', class: 'fact-episode-breakdown', hidden: true },
+      seasons.length ? h('ul', { class: 'plain' }, seasons.map(({ season, count }) =>
+        h('li', {}, t('detail_season_episodes', { season: number.format(season), count: number.format(count) }))))
+        : h('p', {}, t('detail_episode_counts_missing')));
+    const toggle = h('button', {
+      type: 'button', class: 'fact-disclosure', 'aria-expanded': 'false', 'aria-controls': panel.id,
+      onclick: () => {
+        panel.hidden = !panel.hidden;
+        toggle.setAttribute('aria-expanded', String(!panel.hidden));
+      },
+    }, t('detail_episode_count'));
+    return [
+      [t('detail_season_count'), seasonCount, 'fact-count'],
+      [toggle, [episodeCount, panel], 'fact-count'],
+    ];
+  }
+
   // The whole entry is fetched only for the open card. Without `force` an already open detail is left alone,
-  // so typing in the search box does not rebuild it (and collapse its seasons).
+  // so typing in the search box does not rebuild it.
   async function renderDetail(force = true) {
     const d = $('detail');
     const key = state.selected;
@@ -1241,37 +1535,55 @@
     d.dataset.key = key;
     d.hidden = false;
     if (e.kind === 'collection') { d.replaceChildren(...collectionDetail(e)); return; }
-    const facts = [[t('runtime'), e.runtime], [t('director'), e.director], [t('actors'), e.actors],
-      [t('country'), e.countryList.map(countryName).join(state.lang === 'fa' ? '، ' : ', ')], [t('rated'), e.rated], [t('awards'), e.awards]].filter(([, v]) => v);
+    const facts = [[t('runtime'), e.runtime], ...episodeFacts(e), [t('director'), e.director], [t('actors'), e.actors],
+      [t('country'), e.countryList.map(countryName).join(state.lang === 'fa' ? '، ' : ', '), 'fact-country'], [t('rated'), e.rated], [t('awards'), e.awards]].filter(([, v]) => v);
     const flags = flagsOf(e);
+    const folder = e.locations.find((l) => l.online && !l.missing);
+    const folderBlocked = folder ? null : t(e.locations.some((l) => !l.missing) ? 'open_offline' : 'open_missing');
+    const openImdb = (event) => {
+      event.preventDefault();
+      api.openImdb(e.titleId);
+    };
+    const imdbLink = /^tt\d{7,10}$/.test(e.imdbId || '') ? h('a', {
+      href: `https://www.imdb.com/title/${e.imdbId}/`,
+      class: 'imdb-link', 'aria-label': t('open_imdb'), title: t('open_imdb'),
+      onclick: openImdb,
+      onauxclick: (event) => { if (event.button === 1) openImdb(event); },
+    }, 'IMDb') : null;
     // dir="auto": English titles and plots from OMDb stay left-to-right inside the right-to-left Persian UI
     d.replaceChildren(
       hero(e,
         h('h2', { dir: 'auto' }, shownTitle(e)),
         h('p', { class: 'sub', dir: 'auto' }, [shownTitle(e) !== e.title ? e.title : null, e.year, e.type].filter(Boolean).join(' · ')),
-        e.rating ? h('span', { class: 'score', dir: 'ltr', title: t('rating') }, icon('star'), String(e.rating), h('small', {}, 'IMDb')) : null),
+        e.rating || imdbLink ? h('span', { class: 'score', dir: 'ltr' },
+          e.rating ? icon('star') : null,
+          e.rating ? h('span', { title: t('rating') }, String(e.rating)) : null,
+          imdbLink) : null),
       h('div', { class: 'detail-body' }, ...[
         flags.length ? h('ul', { class: 'flags' }, flags.map((f) => h('li', { class: f.cls }, f.text))) : null,
         e.attention === 'guess' ? h('button', { type: 'button', class: 'btn confirm-btn', onclick: async () => { if ((await api.confirmGuess(e.key)).ok) await refresh(true); } }, icon('check'), t('confirm_guess')) : null,
-        h('div', { class: 'hero-actions' },
-          e.imdbId ? h('button', { type: 'button', class: 'btn', onclick: () => api.openImdb(e.titleId) }, icon('link'), t('open_imdb')) : null,
-          cartButton(e)),
+        h('div', { class: 'hero-actions' }, cartButton(e), h('button', {
+          type: 'button', class: 'btn', disabled: !folder, title: folderBlocked,
+          onclick: async () => {
+            const result = await api.openLocation(folder.id);
+            if (!result.ok) setStatus(errText(result.error));
+          },
+        }, icon('folder'), t('open_folder'))),
         e.manual ? h('div', { class: 'hero-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => openManual(e) }, icon('tag'), t('manual_edit'))) : null,
-        myTagsSection(e),
-        persianNameSection(e),
+        h('div', { class: 'detail-editors' }, myTagsSection(e), persianNameSection(e)),
         qualitySection(e),
         playlistSection(e),
         e.genreList.length ? h('div', { class: 'detail-tags', 'aria-label': t('genres') }, e.genreList.map((g) => h('button', {
           type: 'button', class: 'tag', 'aria-pressed': String(hasGenre(g)), onclick: () => { toggleGenre(g); },
         }, genreName(g)))) : null,
-        facts.length ? h('dl', { class: 'facts' }, facts.flatMap(([k, v]) => [h('dt', {}, k), h('dd', { dir: 'auto' }, v)])) : null,
+        facts.length ? h('dl', { class: 'facts' }, facts.flatMap(([k, v, cls = '']) => [h('dt', {}, k), h('dd', { dir: 'auto', class: cls }, v)])) : null,
         h('section', {}, h('h3', {}, t('plot')), ...plotBlock(e)),
         e.titleId != null && e.kind !== 'collection' ? relatedSection(e) : null,
         e.titleId != null && e.kind !== 'collection' ? similarSection(e) : null,
         e.titleId != null && e.kind !== 'collection' ? recommendSection(e) : null,
         e.titleId != null && e.kind !== 'movie' ? airingSection(e) : null,
-        e.titleId != null && e.kind !== 'movie' ? episodesSection(e) : null,
-        h('section', {}, h('h3', {}, t('locations')), h('ul', { class: 'plain' }, e.locations.map(locationRow))),
+        e.kind !== 'series' && e.section !== 'anime'
+          ? h('section', {}, h('h3', {}, t('locations')), h('ul', { class: 'plain' }, e.locations.map(locationRow))) : null,
         e.titleId == null && e.status === 'review' ? candidatesSection(e) : null,
         fixSection(e),
       ].filter(Boolean)));
@@ -1434,7 +1746,7 @@
   $('filter-x').addEventListener('click', () => sheet.close());
   $('filter-show').addEventListener('click', () => sheet.close());
   $('filter-clear').addEventListener('click', clearFilters);
-  for (const dlg of document.querySelectorAll('dialog')) dlg.addEventListener('click', (ev) => { if (ev.target === dlg && !(dlg.id === 'copy-dlg' && state.copying)) dlg.close(); }); // the backdrop
+  for (const dlg of document.querySelectorAll('dialog')) dlg.addEventListener('click', (ev) => { if (ev.target === dlg && !(dlg.id === 'copy-dlg' && state.copying) && !(dlg.id === 'manual-dlg' && manualSaving)) dlg.close(); }); // the backdrop
 
   $('select-btn').addEventListener('click', () => setSelecting(!state.selecting));
   $('sel-done').addEventListener('click', () => setSelecting(false));
@@ -1450,6 +1762,12 @@
   $('copy-name').addEventListener('input', () => {
     const l = currentList();
     if (l) { l.name = $('copy-name').value; saveLists(); renderListSelect(); }
+    ++planToken;
+    state.copyPlan = null;
+    $('copy-info').classList.remove('bad');
+    $('copy-info').textContent = state.cart.size ? t('copy_checking_plan') : '';
+    $('copy-skipped').parentElement.hidden = true;
+    renderCopyActions();
     clearTimeout(planTimer);
     planTimer = setTimeout(updateCopyPlan, 300);
   });
@@ -1466,7 +1784,11 @@
     if (p) chooseDest(p);
   });
   $('copy-go').addEventListener('click', runCopy);
-  $('copy-clear').addEventListener('click', () => { for (const key of [...state.cart.keys()]) toggleCart(key, ''); updateCopyPlan(); });
+  $('copy-clear').addEventListener('click', () => {
+    if (!window.confirm(t('copy_confirm_clear'))) return;
+    for (const key of [...state.cart.keys()]) toggleCart(key, '');
+    updateCopyPlan();
+  });
   $('folders-btn').addEventListener('click', async () => { await renderRoots(); $('folders-dlg').showModal(); });
   $('folders-x').addEventListener('click', () => $('folders-dlg').close());
   $('settings-x').addEventListener('click', () => $('settings-dlg').close());
@@ -1733,7 +2055,9 @@
       if (!r.ok || !r.items.length) { box.append(h('p', { class: 'help' }, t('sim_none'))); return; }
       const sep = state.lang === 'fa' ? '، ' : ', ';
       const shown = { genre: genreName, country: countryName };
-      const why = (x) => x.reasons.slice().sort((a, b) => SIM_ORDER.indexOf(a.type) - SIM_ORDER.indexOf(b.type)).slice(0, 2)
+      const why = (x) => x.reasons
+        .filter((reason) => x.kind !== 'series' || reason.type !== 'country')
+        .sort((a, b) => SIM_ORDER.indexOf(a.type) - SIM_ORDER.indexOf(b.type)).slice(0, 2)
         .map((q) => t(`sim_${q.type}`, { v: q.values.slice(0, 2).map(shown[q.type] || ((v) => v)).join(sep) })).join(' · ');
       box.append(h('div', { class: 'sim-list' }, r.items.map((x) => h('button', { type: 'button', class: 'card sim', 'data-key': x.key, onclick: () => select(x.key) },
         frame(x, x.rating ? rateChip(x.rating) : null),
@@ -1825,13 +2149,6 @@
           : h('p', {}, t('rep_gaps_none')),
         h('p', { class: 'help' }, t('gap_note', { checked: r.checked, offline: r.offline, unreadable: r.unreadable })));
     },
-    async single(body) {
-      const groups = await api.getSingleDrive();
-      body.replaceChildren(h('p', { class: 'help' }, t('rep_single_help')),
-        ...(groups.length ? groups.map((g) => h('section', {}, h('h3', {}, t('rep_single_drive', { drive: g.driveLabel || g.driveSerial, n: g.items.length })),
-          h('ul', { class: 'plain members' }, g.items.map((i) => h('li', {}, h('button', { type: 'button', class: 'member', onclick: () => { $('rep-dlg').close(); openMember(i.key); } },
-            h('span', { dir: 'auto' }, i.title), i.year ? h('span', { class: 'year' }, String(i.year)) : null)))))) : [h('p', {}, t('rep_single_none'))]));
-    },
     // the same film or season in several folders: which copy is where, how big, and how much space keeping only the biggest would free
     async duplicates(body) {
       const r = await api.getDuplicates();
@@ -1849,9 +2166,8 @@
     },
   };
   // The archive as a printable list by genre. Printing goes through the print dialog, which also saves a PDF.
-  REPORTS.catalog = async (body) => {
-    const groups = await api.getCatalog();
-    const shop = (await api.getSettings()).shopName;
+  async function renderCinemaList(body) {
+    const [groups, { shopName: shop }] = await Promise.all([api.getCatalog(), api.getSettings()]);
     const total = groups.reduce((n, g) => n + g.items.length, 0);
     const line = (i) => h('li', { dir: 'auto' }, i.year ? `${i.title} (${i.year})` : i.title,
       i.badges.length ? h('small', {}, ` ${i.badges.map((b) => t(`qb_${b}`)).join(' · ')}`) : null);
@@ -1859,9 +2175,23 @@
       h('header', {}, shop ? h('h1', { dir: 'auto' }, shop) : null, h('h2', {}, t('cat_title')), h('p', {}, `${t('count', { n: total })} · ${dateOf(Date.now())}`)),
       ...groups.map((g) => h('section', {}, h('h3', {}, g.genre ? genreName(g.genre) : t('cat_other')), h('ul', {}, g.items.map(line)))));
     body.replaceChildren(h('p', { class: 'help' }, t('cat_help', { n: total })),
-      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', onclick: () => { $('print-area').replaceChildren(sheet()); window.print(); } }, t('cat_print'))),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', onclick: () => { if (!deliveryPdfBusy) { $('print-area').replaceChildren(sheet()); window.print(); } } }, t('cat_print'))),
       ...groups.map((g) => h('section', {}, h('h3', {}, `${g.genre ? genreName(g.genre) : t('cat_other')} (${g.items.length})`))));
-  };
+  }
+
+  $('cinema-list-btn').addEventListener('click', async () => {
+    const dlg = $('cinema-list-dlg');
+    const body = $('cinema-list-body');
+    body.replaceChildren(h('p', { class: 'help', role: 'status' }, t('cat_loading')));
+    dlg.showModal();
+    try {
+      await renderCinemaList(body);
+    } catch {
+      body.replaceChildren(h('p', { class: 'help', role: 'alert' }, t('cat_load_failed')));
+    }
+  });
+  $('cinema-list-x').addEventListener('click', () => $('cinema-list-dlg').close());
+
   // a new or edited list: a number on the reports button and one line in the status bar
   let seenWishes = null;
   let toldWishes = new Map();
@@ -2011,6 +2341,40 @@
     // every copy made for a customer, newest first, with the films in it; the same list gives the invoice again
     async orders(body) {
       await refreshCustomers();
+      const dateField = (name) => h('input', {
+        type: 'text', name, dir: 'ltr', maxlength: 10, autocomplete: 'off', spellcheck: 'false',
+        placeholder: t('delivery_date_example'), 'aria-describedby': 'delivery-date-hint',
+        oninput: (event) => event.currentTarget.removeAttribute('aria-invalid'),
+      });
+      const from = dateField('from');
+      const to = dateField('to');
+      const exportStatus = h('p', { class: 'help', role: 'status' });
+      const exportButton = h('button', { type: 'submit', class: 'btn primary' }, t('delivery_pdf'));
+      const rejectDate = (field, message) => {
+        exportStatus.textContent = t(message);
+        exportStatus.classList.add('bad');
+        field.setAttribute('aria-invalid', 'true');
+        field.focus();
+      };
+      const printForm = h('form', { onsubmit: (event) => {
+        event.preventDefault();
+        if (deliveryPdfBusy) return;
+        from.removeAttribute('aria-invalid');
+        to.removeAttribute('aria-invalid');
+        const start = window.reportDates.parseDate(from.value, state.lang);
+        const end = window.reportDates.parseDate(to.value, state.lang);
+        if (start === null) { rejectDate(from, 'delivery_date_invalid'); return; }
+        if (end === null) { rejectDate(to, 'delivery_date_invalid'); return; }
+        if (start && end && start > end) { rejectDate(to, 'delivery_date_order'); return; }
+        // Ending dates are inclusive, including orders close to midnight.
+        if (end) end.setDate(end.getDate() + 1);
+        saveDeliveryReport(exportButton, exportStatus, { from: start?.getTime(), before: end?.getTime() });
+      } }, h('fieldset', { class: 'delivery-actions' },
+        h('legend', {}, t('delivery_range')),
+        h('div', { class: 'delivery-range' },
+          h('label', {}, t('delivery_from'), from), h('label', {}, t('delivery_to'), to), exportButton),
+        h('p', { class: 'help', id: 'delivery-date-hint' }, t('delivery_date_hint')),
+        exportStatus));
       const filter = h('input', { type: 'search', list: 'customer-suggest', dir: 'auto', autocomplete: 'off', placeholder: t('order_filter_ph'), 'aria-label': t('order_filter_ph') });
       const list = h('ul', { class: 'plain orders' });
       const paint = async () => {
@@ -2033,7 +2397,7 @@
       };
       filter.addEventListener('input', paint);
       await paint();
-      body.replaceChildren(filter, list);
+      body.replaceChildren(filter, printForm, list);
     },
     // films customers asked for that the archive lacks; asking again counts up
     async requests(body) {
@@ -2129,7 +2493,14 @@
     const info = await api.getCatalogInfo();
     $('phone-toggle').textContent = t(info.running ? 'phone_stop' : 'phone_start');
     $('phone-box').hidden = !info.running;
-    if (info.running) { $('phone-qr').src = info.qr; $('phone-url').textContent = info.url; }
+    const link = $('phone-url');
+    link.textContent = info.url ?? '';
+    if (info.running) {
+      $('phone-qr').src = info.qr;
+      link.href = info.url;
+    } else {
+      link.removeAttribute('href');
+    }
     $('phone-note').hidden = !note;
     $('phone-note').textContent = note;
     // reachable from the customer's own internet: only offered while the catalog is on
@@ -2143,6 +2514,19 @@
     $('internet-note').hidden = !(net.state === 'error' || net.state === 'starting');
     $('internet-note').textContent = net.state === 'error' ? t(`internet_err_${net.error}`) : t('internet_starting');
   }
+  async function openPhoneLink(event) {
+    event.preventDefault();
+    try {
+      if ((await api.openCatalogPage()).ok) return;
+    } catch {
+      // Report IPC or browser-launch errors in the catalog settings.
+    }
+    $('phone-note').textContent = t('phone_open_error');
+    $('phone-note').hidden = false;
+  }
+  $('phone-url').addEventListener('click', openPhoneLink);
+  $('phone-url').addEventListener('auxclick', (event) => { if (event.button === 1) openPhoneLink(event); });
+
   $('internet-toggle').addEventListener('click', async () => {
     const info = await api.getCatalogInfo();
     if (info.internet?.state === 'on') { await api.stopInternet(); await paintPhone(); return; }
@@ -2159,32 +2543,49 @@
     await paintPhone(r.ok ? '' : t(`phone_err_${r.error}`));
   });
 
+  let catalogCodeTimer;
+  function syncCatalogCodeOptions() {
+    const enabled = $('set-catalog-code').checked;
+    $('catalog-code-options').hidden = !enabled;
+    $('set-catalog-code-minutes').disabled = !enabled;
+  }
+  async function refreshCatalogCode() {
+    if (!$('settings-dlg').open) return;
+    const current = await api.getCatalogCode();
+    if (!$('settings-dlg').open) return;
+    const output = $('catalog-code-number');
+    const value = current.enabled ? String(current.code) : '';
+    if (output.textContent !== value) output.textContent = value;
+    $('catalog-code-current').hidden = !current.enabled;
+    clearTimeout(catalogCodeTimer);
+    if (current.enabled) {
+      const delay = Math.max(50, Math.min(60_000, current.expiresAt - Date.now() + 50));
+      catalogCodeTimer = setTimeout(refreshCatalogCode, delay);
+    }
+  }
+  $('set-catalog-code').addEventListener('change', syncCatalogCodeOptions);
+  $('settings-dlg').addEventListener('close', () => clearTimeout(catalogCodeTimer));
+
   $('settings-btn').addEventListener('click', async () => {
     const s = await api.getSettings();
     paintPhone();
     $('set-key').value = s.omdbKey;
     $('set-patterns').value = s.patterns.join('\n');
-    $('set-ignore').value = s.ignore.join('\n');
-    $('set-collections').value = s.collections.join('\n');
     $('set-email').value = s.translateEmail || '';
     $('set-auto-translate').checked = s.autoTranslate !== false;
     $('set-shop').value = s.shopName || '';
     $('set-price-episode').value = s.priceEpisode || '';
     $('set-price-movie').value = s.priceMovie || '';
     $('set-price-season').value = s.priceSeason || '';
+    $('set-catalog-code').checked = s.catalogCodeEnabled === true;
+    $('set-catalog-code-minutes').value = s.catalogCodeMinutes;
+    syncCatalogCodeOptions();
+    $('catalog-code-current').hidden = true;
     backupNote('');
     paintCalc();
-    paintHidden();
     $('settings-dlg').showModal();
+    await refreshCatalogCode();
   });
-  // Titles the owner took out of the archive view (right-click → hide). Only the app's list: the folders were never touched.
-  async function paintHidden() {
-    const list = await api.getHidden();
-    $('hidden-list').replaceChildren(...list.map((x) => h('li', { class: 'loc' },
-      h('span', { class: 'where', dir: 'auto' }, x.title, ' ', h('span', { class: 'path' }, `${x.driveLabel} ${x.relPath}`)),
-      h('button', { type: 'button', class: 'btn', onclick: async () => { await api.unhide(x.id); await paintHidden(); await refresh(true); } }, t('hidden_restore')))));
-    $('hidden-none').hidden = list.length > 0;
-  }
   // The price calculator: tries the prices typed in the form (saved or not) on a number of movies, seasons and episodes.
   async function paintCalc() {
     const num = (id) => $(id).value;
@@ -2204,14 +2605,14 @@
     await api.setSettings({
       omdbKey: $('set-key').value.trim(),
       patterns: lines('set-patterns'),
-      ignore: lines('set-ignore'),
-      collections: lines('set-collections'),
       translateEmail: $('set-email').value.trim(),
       autoTranslate: $('set-auto-translate').checked,
       shopName: $('set-shop').value,
       priceEpisode: $('set-price-episode').value,
       priceMovie: $('set-price-movie').value,
       priceSeason: $('set-price-season').value,
+      catalogCodeEnabled: $('set-catalog-code').checked,
+      ...($('set-catalog-code').checked ? { catalogCodeMinutes: $('set-catalog-code-minutes').valueAsNumber } : {}),
     });
     $('settings-dlg').close();
     setStatus(t('saved'));
