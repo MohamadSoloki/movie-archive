@@ -1239,10 +1239,13 @@
     copyMsg('');
     $('copy-bar').hidden = false;
     $('copy-bar').value = 0;
+    $('copy-file-bar').hidden = false; // the film being copied now (above the bar for the whole copy)
+    $('copy-file-bar').value = 0;
     $('copy-after').hidden = true;
     renderCopy();
     progressHandlers.copy = (p) => {
       $('copy-bar').value = p.totalBytes ? Math.round((p.doneBytes / p.totalBytes) * 100) : 0;
+      $('copy-file-bar').value = p.fileTotal ? Math.min(100, Math.round((p.fileDone / p.fileTotal) * 100)) : 0;
       if (p.title) copyMsg(t('copy_progress', { i: p.index + 1, n: p.total, title: p.title, done: size(p.doneBytes), total: size(p.totalBytes) }));
       $('copy-speed').hidden = !p.title;
       $('copy-speed').textContent = p.bytesPerSec && p.etaSec !== null ? t('copy_speed', { speed: rateOf(p.bytesPerSec), eta: duration(p.etaSec) }) : t('copy_speed_wait');
@@ -1254,6 +1257,7 @@
     } catch { r = { ok: false, error: 'busy' }; }
     state.copying = false;
     $('copy-bar').hidden = true;
+    $('copy-file-bar').hidden = true;
     $('copy-speed').hidden = true;
     await loadCopies();
     const v = r.verify;

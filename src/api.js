@@ -306,12 +306,13 @@ function createApi({
     let totalBytes = plan.bytes;
     let finished = 0;
     let current = null;
+    let currentDone = 0; // bytes written for the film being copied now
     const pending = new Set();
     const emit = (index, title, force) => {
       const at = clock();
       if (!force && at - last < 250) return;
       last = at;
-      onProgress({ type: 'copy', index, total: finished + queue.length + (current ? 1 : 0), title, doneBytes, totalBytes, ...rate.sample(at, doneBytes, totalBytes) });
+      onProgress({ type: 'copy', index, total: finished + queue.length + (current ? 1 : 0), title, doneBytes, totalBytes, fileDone: current ? currentDone : 0, fileTotal: current ? current.job.bytes : 0, ...rate.sample(at, doneBytes, totalBytes) });
     };
     liveTransfer = {
       request,
@@ -352,11 +353,12 @@ function createApi({
       const onAbort = () => stop.abort();
       ac.signal.addEventListener('abort', onAbort);
       current = { job: j, stop, removed: false };
+      currentDone = 0;
       const i = finished;
       emit(i, j.title, true);
       let copiedHere = 0;
       try {
-        const r = await transfer.copyTree(j.src, j.dest, { signal: stop.signal, filter: j.only ? episodeFilter(j.only) : undefined, onBytes: (n) => { doneBytes += n; copiedHere += n; emit(i, j.title, false); } });
+        const r = await transfer.copyTree(j.src, j.dest, { signal: stop.signal, filter: j.only ? episodeFilter(j.only) : undefined, onBytes: (n) => { doneBytes += n; copiedHere += n; currentDone = copiedHere; emit(i, j.title, false); } });
         if (current.removed) { // taken off the list while it was being copied: what this job wrote is taken away again
           for (const f of r.files) fs.rmSync(f.dest, { force: true });
           doneBytes -= copiedHere;

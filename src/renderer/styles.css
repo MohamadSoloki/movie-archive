@@ -501,9 +501,11 @@ dialog[open] { animation: pop 0.18s ease-out; }
 #copy-msg { margin: 0; font-size: 0.9rem; font-weight: 600; text-align: start; max-block-size: 4.5rem; overflow: auto; }
 #copy-msg.bad, #copy-info.bad { color: var(--red); }
 #copy-speed { margin: 0.2rem 0 0; }
-#copy-bar { width: 100%; height: 0.45rem; appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: var(--line); accent-color: var(--accent); }
-#copy-bar::-webkit-progress-bar { background: var(--line); }
+#copy-bar, #copy-file-bar { width: 100%; height: 0.45rem; appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: var(--line); accent-color: var(--accent); }
+#copy-bar::-webkit-progress-bar, #copy-file-bar::-webkit-progress-bar { background: var(--line); }
 #copy-bar::-webkit-progress-value { background: var(--accent); border-radius: 999px; }
+#copy-file-bar { margin-block-end: 0.35rem; }
+#copy-file-bar::-webkit-progress-value { background: color-mix(in srgb, var(--accent) 60%, var(--ink)); border-radius: 999px; }
 .copy-skipped { min-inline-size: 0; }
 .copy-skipped summary { color: color-mix(in srgb, var(--yellow) 48%, var(--ink)); cursor: pointer; font-size: 0.85rem; }
 #copy-skipped { max-block-size: 5.5rem; overflow: auto; overscroll-behavior: contain; }
