@@ -1865,7 +1865,9 @@
   $('sel-tag').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); tagPicked(false); } });
   $('sel-copy').addEventListener('click', copyPicked);
   $('copy-btn').addEventListener('click', async () => { renderCopy(); $('copy-dlg').showModal(); updateCopyPlan(); loadRemovable(); refreshCustomers(); await loadCopies(); });
-  for (const [id, field] of [['copy-phone', 'phone'], ['copy-note', 'note']]) $(id).addEventListener('input', () => { if (currentList()) { currentList()[field] = $(id).value.trim(); saveLists(); } });
+  for (const [id, field] of [['copy-phone', 'phone'], ['copy-note', 'note']]) $(id).addEventListener('input', () => {
+    if (id === 'copy-phone') $(id).value = $(id).value.replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 1776).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 1632).replace(/[^0-9]/g, ''); // digits only
+    if (currentList()) { currentList()[field] = $(id).value.trim(); saveLists(); } });
   $('copy-customer').addEventListener('input', () => { if (currentList()) { currentList().customer = $('copy-customer').value.trim(); saveLists(); } clearTimeout(deliveredTimer); deliveredTimer = setTimeout(updateDelivered, 250); });
   $('copy-x').addEventListener('click', () => { if (!state.copying) $('copy-dlg').close(); });
   $('copy-dlg').addEventListener('cancel', (ev) => { if (state.copying) ev.preventDefault(); }); // Esc must not hide a running copy

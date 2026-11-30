@@ -5,6 +5,8 @@ const { pageHtml } = require('./catalog-page.js');
 const MAX_BODY = 16 * 1024;
 const MAX_ITEMS = 200;
 const RATE = { windowMs: 10 * 60 * 1000, wish: 5, ask: 20 };
+// phone numbers are digits only; Persian and Arabic digits become Latin
+const cleanPhone = (v) => String(v ?? '').replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 1776).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 1632).replace(/[^0-9]/g, '').slice(0, 30);
 const clean = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 /**
@@ -93,7 +95,7 @@ function createCatalogServer({ films, posterFile, known, submit, unchangedReceip
         return e ? [{ key: e.key, title: e.title, year: e.year ?? null, ...(sel ? { sel } : {}) }] : [];
       });
       if (!items.length && !clear) { json(res, 400, { ok: false, error: 'bad_list' }); return; }
-      const wish = { name, phone: clean(b.phone, 30), note: clean(b.note, 200), items, editKey };
+      const wish = { name, phone: cleanPhone(b.phone), note: clean(b.note, 200), items, editKey };
       const receipt = unchangedReceipt(wish);
       if (receipt) { json(res, 200, { ok: true, id: receipt }); return; }
       if (limited(address, 'wish')) { json(res, 429, { ok: false, error: 'slow_down' }); return; }
@@ -112,7 +114,7 @@ function createCatalogServer({ films, posterFile, known, submit, unchangedReceip
       const name = clean(b?.name, 101);
       if (!name || name.length > 100) { json(res, 400, { ok: false, error: 'bad_name' }); return; }
       if (limited(addressOf(req), 'ask')) { json(res, 429, { ok: false, error: 'slow_down' }); return; }
-      const r = ask(name, { customer: clean(b?.customer, 80), phone: clean(b?.phone, 30) });
+      const r = ask(name, { customer: clean(b?.customer, 80), phone: cleanPhone(b?.phone) });
       if (!r?.ok) json(res, 400, { ok: false, error: 'bad_name' });
       else json(res, 200, { ok: true, inArchive: r.inArchive });
     });

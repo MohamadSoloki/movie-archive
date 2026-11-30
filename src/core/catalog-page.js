@@ -300,7 +300,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     <ul id="mine"></ul>
     <div class="sum" id="sum"></div>
     <label>${x.name}<input id="name" maxlength="80" autocomplete="name" required></label>
-    <label>${x.phone}<input id="phone" maxlength="30" inputmode="tel" dir="ltr" autocomplete="tel"></label>
+    <label>${x.phone}<input id="phone" maxlength="30" inputmode="numeric" pattern="[0-9]*" dir="ltr" autocomplete="tel"></label>
     <label>${x.note}<textarea id="note" maxlength="200" rows="2"></textarea></label>
     <label id="shopCodeField" hidden>
       ${x.shopCode}
@@ -339,6 +339,9 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
   function latinDigits(text) {
     return text.replace(/[۰-۹]/g, function (d) { return d.charCodeAt(0) - 1776; }).replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 1632; });
   }
+  // phone fields take digits only (Persian and Arabic digits become Latin)
+  function digitsOnly(s) { return latinDigits(String(s || '')).replace(/[^0-9]/g, ''); }
+  function digitField(input) { input.addEventListener('input', function () { var d = digitsOnly(input.value); if (d !== input.value) input.value = d; }); }
   function norm(s) {
     return latinDigits(String(s || '')).toLowerCase().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[آأإ]/g, 'ا').replace(/[ةۀ]/g, 'ه')
       .replace(/[\\u200c\\u0640\\u064b-\\u065f]/g, '').replace(/\\s+/g, ' ').trim();
@@ -471,7 +474,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     var input = el('input', { id: 'askTitleInput', maxlength: '100', 'aria-label': T.askText, placeholder: T.askText });
     input.addEventListener('input', function () { askTitleEdited = true; });
     var who = el('input', { id: 'askCustomerInput', maxlength: '80', 'aria-label': T.askName, placeholder: T.askName });
-    var tel = el('input', { maxlength: '30', type: 'tel', inputmode: 'tel', dir: 'ltr', 'aria-label': T.askPhone, placeholder: T.askPhone });
+    var tel = el('input', { maxlength: '30', type: 'tel', inputmode: 'numeric', dir: 'ltr', 'aria-label': T.askPhone, placeholder: T.askPhone });
     var out = el('p', { 'class': 'msg', role: 'status' });
     var go = el('button', { type: 'button' }, [T.askGo]);
     go.onclick = function () {
@@ -484,6 +487,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
         go.disabled = false;
       }, function () { out.className = 'msg bad'; out.textContent = T.fail; go.disabled = false; });
     };
+    digitField(tel);
     return el('div', { 'class': 'ask' }, [el('b', {}, [T.askTitle]), el('p', {}, [T.askText]), input, who, tel, go, out]);
   }
   $('askSlot').append(askBox());
@@ -901,7 +905,8 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
   var typing = 0;
   $('q').addEventListener('input', function () { clearTimeout(typing); typing = setTimeout(function () { shown = PAGE; render(); }, 150); });
   $('name').value = store('name') || '';
-  $('phone').value = store('phone') || '';
+  digitField($('phone'));
+  $('phone').value = digitsOnly(store('phone'));
   $('note').value = store('wishNote') || '';
   function listBox() {
     var ul = $('mine');
