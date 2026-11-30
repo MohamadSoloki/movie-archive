@@ -310,7 +310,7 @@
     let r;
     try { r = await api.askGuide(guideTurns.filter((m) => m !== wait && !m.error).map(({ role, content }) => ({ role, content }))); } catch { r = { ok: false, error: 'network' }; }
     guideTurns.splice(guideTurns.indexOf(wait), 1);
-    guideTurns.push(r.ok ? { role: 'assistant', content: r.text, items: r.items } : { role: 'assistant', content: t(`guide_err_${r.error}`), error: true });
+    guideTurns.push(r.ok ? { role: 'assistant', content: r.offTopic ? t('guide_offtopic') : r.text, items: r.items } : { role: 'assistant', content: t(`guide_err_${r.error}`), error: true });
     $('guide-send').disabled = false;
     paintGuide();
     $('guide-input').focus();

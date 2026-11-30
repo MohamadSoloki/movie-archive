@@ -871,7 +871,7 @@ function createApi({
       const r = await askGuide({ cfg, history: turns, archive, fetch });
       if (!r.ok) return r;
       const items = r.keys.map((k) => search.find(k)).filter(Boolean).map(lightOf);
-      return { ok: true, text: r.text, items };
+      return { ok: true, text: r.text, items, ...(r.offTopic ? { offTopic: true } : {}) };
     },
     // films of the archive that resemble this one, with why (genre, director, actors, country, tags)
     // the same series or franchise (by name, or the same owner folder), oldest first; shown before the similar list
