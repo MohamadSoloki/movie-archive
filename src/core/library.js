@@ -1,5 +1,6 @@
 'use strict';
 const { qualityOf, mergeQuality } = require('./quality.js');
+const { splitCountries } = require('./countries.js');
 
 // one shared collator: building it per comparison is what made sorting thousands of titles slow
 const collator = new Intl.Collator(undefined, { sensitivity: 'base' });
@@ -23,6 +24,11 @@ function listEntries(db) {
   for (const r of db.prepare('SELECT location_id, flag, value FROM quality_marks').all()) {
     if (!marksByLoc.has(r.location_id)) marksByLoc.set(r.location_id, {});
     marksByLoc.get(r.location_id)[r.flag] = !!r.value;
+  }
+  const countsByTitle = new Map();
+  for (const r of db.prepare('SELECT title_id, season, episodes, manual FROM season_counts ORDER BY season').all()) {
+    if (!countsByTitle.has(r.title_id)) countsByTitle.set(r.title_id, []);
+    countsByTitle.get(r.title_id).push({ season: r.season, episodes: r.episodes, manual: !!r.manual });
   }
   const shape = (l) => ({
     id: l.id, driveSerial: l.drive_serial, driveLabel: l.drive_label || '', online: !!l.drive_online,
@@ -58,8 +64,9 @@ function listEntries(db) {
         genres: t.genres, rating: t.rating, runtime: t.runtime, actors: t.actors, posterFile: t.poster_file,
         status: 'matched', guessed: false, locations: [],
         imdbId: t.imdb_id, genreList: t.genres ? t.genres.split(', ') : [], director: t.director, awards: t.awards,
-        rated: t.rated, country: t.country, countryList: t.country ? t.country.split(', ') : [], totalSeasons: t.total_seasons, kind: kindOf(t.type), addedOrder: l.id, userTags: [],
+        rated: t.rated, country: t.country, countryList: splitCountries(t.country), totalSeasons: t.total_seasons, kind: kindOf(t.type), addedOrder: l.id, userTags: [],
         manual: t.source === 'manual', // typed by the owner, not found online
+        seasonCounts: countsByTitle.get(t.id) ?? [], // episodes per season the owner typed or the folder showed
       };
       e.section = sectionOf(t, e.genreList, e.countryList);
       byTitle.set(t.id, e);

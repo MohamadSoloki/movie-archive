@@ -267,7 +267,7 @@ button.tag:hover { color: var(--ink); border-color: var(--line-strong); }
 button.tag[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 0.45rem 1.1rem; margin: 0; }
 .facts dt { color: var(--muted); font-size: 0.88rem; }
-.facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts dd { margin: 0; overflow-wrap: anywhere; text-align: left; } /* Persian values (director, cast) sit on the left like every other value */
 .facts .fact-country, .facts .fact-count { text-align: left; }
 .fact-disclosure { padding: 0; border: 0; border-radius: 0.15rem; background: none; color: inherit; cursor: pointer; text-align: start; }
 .fact-disclosure:hover, .fact-disclosure:focus-visible, .fact-disclosure[aria-expanded="true"] { color: var(--accent); text-decoration: underline; text-underline-offset: 0.18em; }
@@ -735,3 +735,13 @@ table.sales th, table.sales td { text-align: start; padding: 0.35rem 0.5rem; bor
   .manual-grid { grid-template-columns: minmax(0, 1fr); }
   .manual-path input { flex-basis: 100%; }
 }
+
+/* episodes per season in the manual series form */
+.eps-head { justify-content: space-between; align-items: center; }
+.eps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.5rem 0.8rem; }
+.eps-row { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-weight: 400; }
+.eps-row span { flex: 1; color: var(--muted); }
+.eps-row input { width: 4.5rem; text-align: center; }
+.ask-dlg { width: min(28rem, 94vw); }
+.ask-dlg .sheet-body { gap: 0.6rem; }
+.ask-dlg .sheet-foot { justify-content: flex-end; flex-wrap: wrap; gap: 0.55rem; }

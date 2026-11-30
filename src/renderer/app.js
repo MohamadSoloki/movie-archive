@@ -527,6 +527,55 @@
     $('m-kind').value = series ? 'series' : 'movie';
     $('m-seasons-field').hidden = !series;
     $('m-seasons').disabled = !series;
+    $('m-eps').hidden = !series;
+  }
+
+  // ---- episodes per season of a series added by hand ----
+  // rows: { season, episodes: '' | digits, manual }; manual = the owner typed it (a later scan never changes it)
+  let seasonRows = [];
+  const latinDigits = (v) => String(v).replace(/[۰-۹]/g, (c) => c.charCodeAt(0) - 1776).replace(/[٠-٩]/g, (c) => c.charCodeAt(0) - 1632);
+  function paintSeasonRows() {
+    $('m-eps-rows').replaceChildren(...seasonRows.map((row) => h('label', { class: 'eps-row' },
+      h('span', {}, t('manual_eps_season', { n: row.season })),
+      h('input', {
+        type: 'text', inputmode: 'numeric', dir: 'ltr', maxlength: '4', value: row.episodes, placeholder: '—', 'aria-label': t('manual_eps_season', { n: row.season }),
+        oninput: (ev) => { row.episodes = latinDigits(ev.target.value).replace(/\D/g, ''); row.manual = true; },
+      }))));
+  }
+  function setSeasonRows(rows) {
+    seasonRows = rows;
+    $('m-seasons').value = rows.length || '';
+    paintSeasonRows();
+  }
+  // a typed season count grows or shrinks the list; the numbers already typed stay
+  function resizeSeasonRows(n) {
+    const count = Math.max(0, Math.min(60, Number(latinDigits(n)) || 0));
+    if (count === seasonRows.length) { $('m-seasons').value = count || ''; return; } // nothing changed: do not rebuild the inputs under the owner's cursor
+    setSeasonRows(Array.from({ length: count }, (_, i) => seasonRows[i] ?? { season: i + 1, episodes: '', manual: false }));
+    $('m-seasons').value = count || '';
+  }
+  const rowsFromFolder = (seasons) => seasons.map(({ season, episodes }) => ({ season, episodes: String(episodes), manual: false }));
+  function seasonRowsOf(entry) {
+    const by = new Map((entry.seasonCounts ?? []).map((r) => [r.season, r]));
+    const n = Math.max(Number(entry.totalSeasons) || 0, ...by.keys(), 0);
+    return Array.from({ length: n }, (_, i) => {
+      const r = by.get(i + 1);
+      return { season: i + 1, episodes: r && r.episodes > 0 ? String(r.episodes) : '', manual: !!r?.manual };
+    });
+  }
+  // fills the list from the folder: a picked path (new series) or the folders of the series in the archive (edit)
+  async function readManualFolder(quiet = false) {
+    const msg = $('m-eps-msg');
+    msg.classList.remove('bad');
+    msg.replaceChildren();
+    const revision = manualRevision;
+    let r;
+    try { r = manualEntry ? await api.readSeriesOf(manualEntry.key) : await api.readSeriesFolder($('m-file').value.trim()); } catch { r = { ok: false, error: 'not_found' }; }
+    if (revision !== manualRevision || !$('manual-dlg').open) return;
+    if (!r.ok) { if (!quiet) { msg.classList.add('bad'); msg.textContent = t(`manual_err_${r.error}`); } return; }
+    if (!r.seasons.length) { if (!quiet) { msg.classList.add('bad'); msg.textContent = t('manual_eps_none'); } return; }
+    setSeasonRows(rowsFromFolder(r.seasons));
+    msg.textContent = t('manual_eps_found', { seasons: r.seasons.length, episodes: r.seasons.reduce((n, x) => n + x.episodes, 0) });
   }
 
   function setManualLookupBusy(busy) {
@@ -544,6 +593,8 @@
     for (const [name, id] of Object.entries(MANUAL_FIELDS)) $('m-' + id).value = entry?.[name] ?? '';
     for (const id of ['file', 'file2', 'poster', 'link']) $('m-' + id).value = '';
     setManualKind(entry?.kind);
+    setSeasonRows(entry?.kind === 'series' ? seasonRowsOf(entry) : []);
+    $('m-eps-msg').replaceChildren();
     setManualGenres(entry?.genreList ?? []);
     $('m-source').hidden = !!entry;
     $('m-file').disabled = !!entry;
@@ -590,6 +641,7 @@
       if (result.fields[name] != null && result.fields[name] !== '') $('m-' + id).value = result.fields[name];
     }
     setManualKind(result.fields.type);
+    if (result.fields.type === 'series' && !seasonRows.some((r) => r.manual)) resizeSeasonRows($('m-seasons').value);
     if (result.fields.genres) setManualGenres(result.fields.genres.split(', '));
     manualPosterUrl = result.posterUrl;
     $('m-online-poster-row').hidden = !manualPosterUrl;
@@ -602,7 +654,12 @@
   $('manual-cancel').addEventListener('click', () => $('manual-dlg').close());
   $('manual-dlg').addEventListener('close', () => { ++manualRevision; });
   $('manual-dlg').addEventListener('cancel', (event) => { if (manualSaving) event.preventDefault(); });
-  $('m-kind').addEventListener('change', (event) => setManualKind(event.target.value));
+  $('m-kind').addEventListener('change', (event) => {
+    setManualKind(event.target.value);
+    if (event.target.value === 'series' && !seasonRows.length && !manualEntry && $('m-file').value.trim()) readManualFolder(true);
+  });
+  $('m-seasons').addEventListener('change', (event) => resizeSeasonRows(event.target.value));
+  $('m-eps-read').addEventListener('click', () => readManualFolder());
   $('m-fetch').addEventListener('click', lookupManual);
   $('m-link').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') { event.preventDefault(); lookupManual(); }
@@ -618,7 +675,10 @@
   $('m-folder-pick').addEventListener('click', async () => {
     const revision = manualRevision;
     const folder = await api.pickFolder();
-    if (folder && revision === manualRevision && $('manual-dlg').open) $('m-file').value = folder;
+    if (folder && revision === manualRevision && $('manual-dlg').open) {
+      $('m-file').value = folder;
+      if ($('m-kind').value === 'series') readManualFolder(true); // the episodes are counted from the folder
+    }
   });
 
   function setManualSaving(busy) {
@@ -638,6 +698,11 @@
       ...Object.fromEntries(Object.entries(MANUAL_FIELDS).map(([name, id]) => [name, $('m-' + id).value])),
       kind: $('m-kind').value, genres: [...manualGenres, ...extra], posterPath: $('m-poster').value.trim(),
     };
+    if (info.kind === 'series') info.seasonEpisodes = seasonRows.map((r) => ({ season: r.season, episodes: r.episodes === '' ? 0 : Number(r.episodes), manual: r.manual }));
+    if (info.kind === 'series' && seasonRows.length !== (Number(latinDigits($('m-seasons').value)) || 0)) {
+      resizeSeasonRows($('m-seasons').value);
+      info.seasonEpisodes = seasonRows.map((r) => ({ season: r.season, episodes: r.episodes === '' ? 0 : Number(r.episodes), manual: r.manual }));
+    }
     let key, result;
     setManualSaving(true);
     try {
@@ -2000,6 +2065,32 @@
     return r;
   }
 
+  // a small question with two answers; resolves true for the first button ("ignore it")
+  function askDialog(title, text, yes, no) {
+    return new Promise((resolve) => {
+      let answer = false;
+      const dlg = h('dialog', { class: 'sheet ask-dlg', 'aria-label': title },
+        h('header', { class: 'sheet-head' }, h('h2', {}, title)),
+        h('div', { class: 'sheet-body' }, h('p', { dir: 'auto' }, text)),
+        h('footer', { class: 'sheet-foot' },
+          h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, no),
+          h('button', { type: 'button', class: 'btn primary', onclick: () => { answer = true; dlg.close(); } }, yes)));
+      dlg.addEventListener('close', () => { dlg.remove(); resolve(answer); });
+      document.body.append(dlg);
+      dlg.showModal();
+    });
+  }
+
+  // "I got the new episode": the folder of the last season should hold it; if it does not, the owner decides
+  async function tickEpisode(r) {
+    let x = await calDo(() => api.calendarTick(r.id));
+    if (x && !x.ok && x.error === 'folder_behind') {
+      const ignore = await askDialog(t('cal_warn_title'), t('cal_warn_text', { episode: x.episode, season: x.season, found: x.found }), t('cal_warn_ignore'), t('cal_warn_check'));
+      if (ignore) x = await calDo(() => api.calendarTick(r.id, { ignore: true }));
+      else $('cal-note').hidden = true;
+    }
+  }
+
   function renderCal() {
     $('cal-empty').hidden = state.reminders.length > 0;
     $('cal-items').replaceChildren(...state.reminders.map((r) => h('li', { class: `cal-item ${r.state}` },
@@ -2011,7 +2102,7 @@
             r.episode ? h('span', { class: 'tag' }, t('cal_ep', { n: r.episode })) : null,
             h('span', { class: 'cal-when' }, whenText(r))),
           h('div', { class: 'cal-actions' },
-            r.state === 'out' ? h('button', { type: 'button', class: 'btn primary', onclick: () => calDo(() => api.calendarTick(r.id)) }, icon('check'), t('cal_done')) : null,
+            r.state === 'out' ? h('button', { type: 'button', class: 'btn primary', onclick: () => tickEpisode(r) }, icon('check'), t('cal_done')) : null,
             r.enabled ? h('button', { type: 'button', class: 'btn', onclick: () => calDo(() => api.calendarSkip(r.id)) }, t('cal_skip')) : null,
             h('button', { type: 'button', class: 'btn', onclick: () => { calEditing = r.id; renderCal(); } }, t('cal_edit')),
             h('button', { type: 'button', class: 'btn', onclick: () => calDo(() => api.calendarUpdate(r.id, { enabled: !r.enabled })) }, r.enabled ? t('cal_pause') : t('cal_resume')),

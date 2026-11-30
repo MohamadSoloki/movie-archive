@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS quality_marks(location_id INTEGER NOT NULL, flag TEXT
 CREATE TABLE IF NOT EXISTS playlists(id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS playlist_items(playlist_id INTEGER NOT NULL, ref TEXT NOT NULL, pos INTEGER NOT NULL, PRIMARY KEY(playlist_id, ref));
 CREATE TABLE IF NOT EXISTS wishes(id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT, note TEXT, created INTEGER NOT NULL, items TEXT NOT NULL);
+-- episodes per season of a series (typed by the owner, or read from its folder); manual = 1 means a scan never changes the number
+CREATE TABLE IF NOT EXISTS season_counts(title_id INTEGER NOT NULL, season INTEGER NOT NULL, episodes INTEGER NOT NULL, manual INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(title_id, season));
 -- series calendar: one row per show; due is the next air time (epoch ms, local clock), moved a week on each tick
 CREATE TABLE IF NOT EXISTS reminders(
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, key TEXT UNIQUE, weekday INTEGER NOT NULL, time TEXT NOT NULL,

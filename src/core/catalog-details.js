@@ -32,6 +32,13 @@ function catalogDetail(db, entry, archiveSeasons, entries) {
       ratings.set(row.season, current);
     }
   }
+  // a series the owner typed in (or whose folder was read): the episodes per season he confirmed, where the provider listed none
+  for (const c of entry.seasonCounts ?? []) {
+    if (c.episodes <= 0) continue;
+    const have = seasons.get(c.season);
+    if (!have) seasons.set(c.season, { season: c.season, episodes: null, selectable: false, knownEpisodes: c.episodes, runtimeByEpisode: {} });
+    else if (!have.knownEpisodes && !have.episodes) have.knownEpisodes = c.episodes;
+  }
   const result = [...seasons.values()].sort((a, b) => a.season - b.season).map((season) => {
     const r = ratings.get(season.season);
     const choiceEpisodes = Array.from(episodeChoices.get(season.season) ?? []).sort((a, b) => a - b);

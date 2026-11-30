@@ -199,6 +199,15 @@
               <label for="m-seasons" data-i18n="manual_seasons"></label>
               <input id="m-seasons" name="seasons" type="text" maxlength="4" inputmode="numeric" dir="ltr" pattern="[0-9]{1,4}">
             </div>
+            <div class="manual-wide" id="m-eps" hidden>
+              <div class="field-row eps-head">
+                <h3 id="m-eps-heading" data-i18n="manual_eps_heading"></h3>
+                <button id="m-eps-read" type="button" class="btn" data-i18n="manual_eps_read"></button>
+              </div>
+              <p class="help" data-i18n="manual_eps_hint"></p>
+              <div id="m-eps-rows" class="eps-grid" role="group" aria-labelledby="m-eps-heading"></div>
+              <p id="m-eps-msg" class="msg" role="status"></p>
+            </div>
             <div class="manual-wide">
               <label for="m-awards" data-i18n="awards"></label>
               <input id="m-awards" name="awards" type="text" maxlength="500" dir="auto">

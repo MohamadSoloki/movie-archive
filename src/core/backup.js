@@ -4,6 +4,7 @@ const path = require('node:path');
 const { setSetting } = require('./db.js');
 const orders = require('./orders.js');
 const playlists = require('./playlists.js');
+const seasonCounts = require('./seasoncounts.js');
 
 const FORMAT = 'movie-archive-backup';
 // what the owner made by hand, so a new computer or a wiped database can get it back; the archive itself is rescanned.
@@ -22,7 +23,7 @@ function manualFilmsOf(db, postersDir) {
       try { poster = { ext: path.extname(t.poster_file).slice(1).toLowerCase(), data: fs.readFileSync(path.join(postersDir, path.basename(t.poster_file))).toString('base64') }; } catch { /* the picture is gone: the film still comes back */ }
     }
     const { id, poster_file: _p, ...facts } = t;
-    return { ...facts, locations: plain(where.all(id)), poster };
+    return { ...facts, locations: plain(where.all(id)), seasonCounts: seasonCounts.list(db, id), poster };
   });
 }
 
@@ -85,6 +86,8 @@ function importData(db, data, { postersDir = null } = {}) {
       const id = Number(addTitle.run(f.title.slice(0, 200), s(f.year), f.type === 'series' ? 'series' : 'movie',
         s(f.plot), s(f.genres), s(f.director), s(f.actors), s(f.runtime), s(f.country), s(f.rating), s(f.rated), s(f.awards), seasons).lastInsertRowid);
       for (const l of places) addLoc.run(l.driveSerial, l.relPath, path.basename(l.relPath), f.title, s(f.year), id);
+      const counts = seasonCounts.clean(arr(f.seasonCounts).map((c) => ({ season: c?.season, episodes: c?.episodes, manual: c?.manual })));
+      if (counts?.length) seasonCounts.replace(db, id, counts);
       if (f.poster && postersDir && IMAGE.has(f.poster.ext) && typeof f.poster.data === 'string') {
         try {
           fs.mkdirSync(postersDir, { recursive: true });

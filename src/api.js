@@ -37,6 +37,8 @@ const orders = require('./core/orders.js');
 const { normalizeFa } = require('./core/persian.js');
 const { diffWish, saveWish, unchangedReceipt } = require('./core/lists.js');
 const { episodesIn, episodeFilter } = require('./core/seasons.js');
+const { readSeriesFolder, countEpisodes, videosUnder } = require('./core/series-folder.js');
+const seasonCounts = require('./core/seasoncounts.js');
 const { ProviderError } = require('./core/errors.js');
 // the first private-network address of this computer: what a phone on the same Wi-Fi can reach
 function defaultLanAddress() {
@@ -64,7 +66,7 @@ function persianNames(e) {
 
 // what the phone page gets for one film: names, genres and ratings only; nothing about folders or drives
 function catalogRow(e, lang) {
-  const seasons = new Set(e.locations.filter((l) => !l.missing && l.season).map((l) => String(l.season))).size;
+  const seasons = new Set(e.locations.filter((l) => !l.missing && l.season).map((l) => String(l.season))).size || (e.seasonCounts?.length ?? 0);
   const na = (v) => (v && v !== 'N/A' ? v : null);
   return {
     k: e.key, t: e.title, f: e.persianName ?? null, y: e.year ?? null, g: e.genreList.map((g) => genreLabel(lang, g)), r: na(e.rating), b: badgesOf(e.quality),
@@ -548,6 +550,52 @@ function createApi({
   const IMAGE = new Set(['png', 'jpg', 'jpeg', 'webp']);
   const manualText = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
   const manualGenres = (g) => [...new Set((Array.isArray(g) ? g : String(g ?? '').split(/[,،]/)).map((x) => manualText(x, 40)).filter(Boolean))].slice(0, 12).join(', ') || null;
+  const isDir = (p) => { try { return fs.statSync(String(p)).isDirectory(); } catch { return false; } };
+  // ---- seasons and episodes of a series, read from its folder ----
+  const onlineRoots = async () => new Map((await getDrives()).filter((d) => d.online).map((d) => [d.serial, d.root]));
+  // the seasons a series' folders show on disk -> Map season -> episodes; offline: some folder sits on an unplugged drive
+  async function seasonsOnDisk(e) {
+    const roots = await onlineRoots();
+    const counts = new Map();
+    let offline = false;
+    const put = (season, episodes) => counts.set(season, Math.max(counts.get(season) ?? 0, episodes));
+    for (const l of e.locations) {
+      if (l.missing) continue;
+      const root = roots.get(l.driveSerial);
+      if (!root) { offline = true; continue; }
+      const abs = path.join(root, l.relPath);
+      let st;
+      try { st = fs.statSync(abs); } catch { continue; }
+      if (!st.isDirectory()) continue;
+      if (l.season != null) put(Number(l.season), countEpisodes(videosUnder(fs, abs)));
+      else if (e.kind === 'series') for (const s of readSeriesFolder(abs).seasons) put(s.season, s.episodes);
+    }
+    return { counts, offline };
+  }
+  // a manual series: new seasons found in its folder are added, an automatic number may grow, the owner's numbers stay
+  async function refreshSeriesFolder(e) {
+    const { counts } = await seasonsOnDisk(e);
+    if (!counts.size) return false;
+    const changed = seasonCounts.merge(db, e.titleId, [...counts].map(([season, episodes]) => ({ season, episodes })));
+    if (changed) search.invalidate();
+    return changed;
+  }
+  async function refreshSeriesFolders() {
+    for (const row of db.prepare("SELECT id FROM titles WHERE source = 'manual' AND type = 'series'").all()) {
+      const e = search.find(`t:${row.id}`);
+      if (e) await refreshSeriesFolder(e);
+    }
+  }
+  // the last season of a series and how many episodes its folder holds; null when that cannot be told (nothing readable, or the folder is on an unplugged drive)
+  async function lastSeasonOnDisk(e) {
+    const { counts, offline } = await seasonsOnDisk(e);
+    if (!counts.size) return null;
+    const stored = e.manual ? Math.max(0, ...e.seasonCounts.map((r) => r.season)) : 0;
+    const last = Math.max(stored, ...counts.keys());
+    if (!counts.has(last) && offline) return null;
+    return { season: last, episodes: counts.get(last) ?? 0 };
+  }
+
   // the file the owner picked: a video (or a folder) on a plugged-in drive → where it is stored; otherwise the reason
   async function manualPlace(filePath) {
     let st;
@@ -763,6 +811,7 @@ function createApi({
         added += syncScan(db, { driveSerial: r.drive_serial, rootRel: r.rel_path, scan, patterns });
       }
       search.invalidate();
+      await refreshSeriesFolders();
       return { scanned: roots.length, added };
     },
     async startQueue(onProgress) {
@@ -777,7 +826,12 @@ function createApi({
       return opts.light ? { ...r, entries: r.entries.map(lightOf) } : r;
     },
     async getEntry(key) {
-      const entry = search.find(key);
+      let entry = search.find(key);
+      if (entry?.manual && entry.kind === 'series') {
+        // a new season folder may have appeared since the last scan
+        if (await refreshSeriesFolder(entry)) entry = search.find(key);
+        return { ...entry, episodeCounts: entry.seasonCounts.filter((r) => r.episodes > 0).map((r) => ({ season: r.season, count: r.episodes })) };
+      }
       if (entry?.titleId == null || (entry.kind !== 'series' && entry.type !== 'anime')) return entry;
       const episodeCounts = db.prepare(`SELECT season, COUNT(*) count FROM episodes
         WHERE title_id = ? AND season > 0 AND number > 0 GROUP BY season ORDER BY season`).all(entry.titleId);
@@ -996,6 +1050,21 @@ function createApi({
       search.invalidate();
       return { ok: true };
     },
+    // the form shows what a picked folder holds before the series is saved: -> {ok, seasons:[{season, episodes}]} (nothing is written)
+    async readSeriesFolder(dir) {
+      const place = await manualPlace(String(dir ?? ''));
+      if (place.error) return { ok: false, error: place.error };
+      if (!isDir(dir)) return { ok: false, error: 'not_folder' };
+      const r = readSeriesFolder(String(dir));
+      return { ok: r.ok, seasons: r.seasons.map(({ season, episodes }) => ({ season, episodes })) };
+    },
+    // the same for a series already in the archive: what its folders show now (the form's "read from folder" button)
+    async readSeriesOf(key) {
+      const e = search.find(key);
+      if (!e || e.kind !== 'series') return { ok: false, error: 'unknown' };
+      const { counts } = await seasonsOnDisk(e);
+      return { ok: true, seasons: [...counts].sort((a, b) => a[0] - b[0]).map(([season, episodes]) => ({ season, episodes })) };
+    },
     async lookupManualFilm(link) {
       const imdbId = extractImdbId(link);
       if (!imdbId) return { ok: false, error: 'invalid_link' };
@@ -1019,6 +1088,13 @@ function createApi({
       const place = await manualPlace(String(f.filePath ?? ''));
       if (place.error) return { ok: false, error: place.error };
       if (db.prepare('SELECT 1 FROM locations WHERE drive_serial = ? AND rel_path = ?').get(place.serial, place.relPath)) return { ok: false, error: 'already' };
+      // a series: the numbers the owner typed, else what its folder shows
+      let rows = null;
+      if (v.type === 'series') {
+        rows = seasonCounts.clean(f.seasonEpisodes ?? []);
+        if (rows === null) return { ok: false, error: 'bad_seasons' };
+        if (!rows.length && isDir(f.filePath)) rows = readSeriesFolder(String(f.filePath)).seasons.map(({ season, episodes }) => ({ season, episodes, manual: false }));
+      }
       let titleId;
       db.exec('BEGIN');
       try {
@@ -1027,6 +1103,7 @@ function createApi({
             v.title, v.year, v.type, v.plot, v.genres, v.director, v.actors, v.runtime, v.country, v.rating, v.rated, v.awards, v.totalSeasons).lastInsertRowid);
         db.prepare(`INSERT INTO locations(drive_serial, rel_path, folder_name, parsed_title, parsed_year, title_id, status, pinned)
           VALUES(?, ?, ?, ?, ?, ?, 'matched', 1)`).run(place.serial, place.relPath, place.name, v.title, v.year, titleId);
+        if (rows?.length) seasonCounts.replace(db, titleId, rows);
         db.exec('COMMIT');
       } catch (err) { db.exec('ROLLBACK'); throw err; }
       const onlinePoster = !f.posterPath && manualPosterUrl(f.onlinePoster);
@@ -1046,9 +1123,12 @@ function createApi({
       if (row?.source !== 'manual') return { ok: false, error: 'not_manual' };
       const v = manualFields({ ...e, kind: e.kind, ...f, genres: f.genres ?? e.genres });
       if (!v.title) return { ok: false, error: 'no_title' };
+      const rows = v.type === 'series' && f.seasonEpisodes !== undefined ? seasonCounts.clean(f.seasonEpisodes) : undefined;
+      if (rows === null) return { ok: false, error: 'bad_seasons' };
       db.prepare('UPDATE titles SET title = ?, year = ?, type = ?, plot = ?, genres = ?, director = ?, actors = ?, runtime = ?, country = ?, rating = ?, rated = ?, awards = ?, total_seasons = ? WHERE id = ?')
         .run(v.title, v.year, v.type, v.plot, v.genres, v.director, v.actors, v.runtime, v.country, v.rating, v.rated, v.awards, v.totalSeasons, e.titleId);
       db.prepare('UPDATE locations SET parsed_title = ?, parsed_year = ? WHERE title_id = ?').run(v.title, v.year, e.titleId);
+      if (rows) seasonCounts.replace(db, e.titleId, rows);
       if (f.posterPath) {
         const poster = manualPoster(e.titleId, f.posterPath);
         if (poster) {
@@ -1268,8 +1348,19 @@ function createApi({
     async calendarUpdate(id, patch) {
       return calendar.update(id, patch, now());
     },
-    async calendarTick(id) {
-      return calendar.tick(id, now());
+    // "the new episode is downloaded": the last season's folder should hold that episode; if it does not, the owner is told first
+    // (ignore: true = he says it is fine, whatever the folder holds). A manual series then counts the episode too.
+    async calendarTick(id, { ignore = false } = {}) {
+      const r = calendar.list(now()).find((x) => x.id === id);
+      if (!r) return { ok: false, error: 'unknown' };
+      const e = r.key ? search.find(r.key) : null;
+      if (e && r.episode != null && !ignore) {
+        const disk = await lastSeasonOnDisk(e);
+        if (disk && disk.episodes < r.episode) return { ok: false, error: 'folder_behind', episode: r.episode, found: disk.episodes, season: disk.season };
+      }
+      const res = calendar.tick(id, now());
+      if (res.ok && e?.manual && e.kind === 'series' && r.episode != null && seasonCounts.reach(db, e.titleId, r.episode)) search.invalidate();
+      return res;
     },
     async calendarSkip(id) {
       return calendar.skip(id);
