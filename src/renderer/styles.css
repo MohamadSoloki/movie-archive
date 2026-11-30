@@ -755,3 +755,5 @@ table.sales th, table.sales td { text-align: start; padding: 0.35rem 0.5rem; bor
 .guide-cards { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-block-start: 0.5rem; }
 .guide-form { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .guide-form input { flex: 1 1 14rem; }
+.btn.danger { color: var(--red, #d83a2b); border-color: color-mix(in srgb, var(--red, #d83a2b) 55%, var(--line-strong)); }
+.btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--red, #d83a2b) 12%, transparent); }

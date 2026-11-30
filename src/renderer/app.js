@@ -981,7 +981,7 @@
     $('sel-count').textContent = t('select_n', { n: state.picked.size });
     const all = state.picked.size > 0 && state.picked.size === state.entries.length;
     $('sel-all').textContent = all ? t('select_none') : t('select_all', { n: state.entries.length });
-    for (const id of ['sel-tag-add', 'sel-tag-remove', 'sel-copy']) $(id).disabled = !state.picked.size;
+    for (const id of ['sel-tag-add', 'sel-tag-remove', 'sel-copy', 'sel-hide']) $(id).disabled = !state.picked.size;
   }
 
   function setSelecting(on) {
@@ -1012,6 +1012,19 @@
     $('sel-tag').value = '';
     setStatus(t(remove ? 'sel_untagged' : 'sel_tagged', { tag: text, n: r.count }));
     await refresh(true);
+  }
+
+  // remove the picked films from the app's archive (hidden, restorable in Settings); the folders on the disk are never touched
+  async function hidePicked() {
+    const keys = [...state.picked];
+    if (!keys.length || !window.confirm(t('sel_hide_confirm', { n: keys.length }))) return;
+    const r = await api.hideEntries(keys);
+    if (!r.ok) return;
+    for (const key of keys) { state.cart.delete(key); if (state.selected === key) state.selected = null; }
+    state.picked.clear();
+    renderCartBadge();
+    await refresh(true);
+    setStatus(t('sel_hidden', { n: r.count }));
   }
 
   function copyPicked() {
@@ -1860,6 +1873,7 @@
   $('select-btn').addEventListener('click', () => setSelecting(!state.selecting));
   $('sel-done').addEventListener('click', () => setSelecting(false));
   $('sel-all').addEventListener('click', pickAll);
+  $('sel-hide').addEventListener('click', hidePicked);
   $('sel-tag-add').addEventListener('click', () => tagPicked(false));
   $('sel-tag-remove').addEventListener('click', () => tagPicked(true));
   $('sel-tag').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); tagPicked(false); } });

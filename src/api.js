@@ -1248,6 +1248,18 @@ function createApi({
       search.invalidate();
       return { ok: true };
     },
+    // bulk "remove from archive": same as hideEntry for each key; nothing on the disk is touched
+    async hideEntries(keys) {
+      let count = 0;
+      for (const key of (Array.isArray(keys) ? keys : []).slice(0, 5000)) {
+        const e = typeof key === 'string' ? search.find(key) : null;
+        if (!e) continue;
+        for (const id of tagTargets(e)) db.prepare('UPDATE locations SET hidden = 1 WHERE id = ?').run(id);
+        count += 1;
+      }
+      search.invalidate();
+      return { ok: true, count };
+    },
     async getHidden() {
       return db.prepare(`SELECT l.id, l.rel_path AS relPath, COALESCE(d.label, l.drive_serial) AS driveLabel, COALESCE(t.title, l.parsed_title, l.folder_name) AS title
         FROM locations l LEFT JOIN drives d ON d.serial = l.drive_serial LEFT JOIN titles t ON t.id = l.title_id
