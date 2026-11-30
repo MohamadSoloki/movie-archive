@@ -9,7 +9,7 @@ const seasonCounts = require('./seasoncounts.js');
 const FORMAT = 'movie-archive-backup';
 // what the owner made by hand, so a new computer or a wiped database can get it back; the archive itself is rescanned.
 // The OMDb key stays out: a backup file gets copied around.
-const SECRET = new Set(['omdbKey']);
+const SECRET = new Set(['omdbKey', 'aiKey']);
 
 // node:sqlite rows have no prototype; plain objects compare and serialise the same everywhere
 const plain = (rows) => rows.map((r) => ({ ...r }));

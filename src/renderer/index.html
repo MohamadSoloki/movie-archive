@@ -33,6 +33,7 @@
     <h2 id="side-title" class="sr" data-i18n="nav_label"></h2>
     <button id="folders-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="nav-label" data-i18n="folders"></span></button>
     <button id="cal-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="nav-label" data-i18n="cal_btn"></span><span id="cal-badge" class="badge" hidden></span></button>
+    <button id="guide-btn" type="button" class="nav-btn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M12 8.5l.9 2 2.1.9-2.1.9-.9 2-.9-2-2.1-.9 2.1-.9z"/></svg><span class="nav-label" data-i18n="guide_btn"></span></button>
     <button id="pl-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 12h12M4 18h8"/><path d="M19 15v6M16 18h6"/></svg><span class="nav-label" data-i18n="pl_btn"></span></button>
     <button id="copy-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg><span class="nav-label" data-i18n="copy_list"></span><span id="copy-badge" class="badge" hidden></span></button>
     <button id="cinema-list-btn" type="button" class="nav-btn" data-i18n-label="cat_title" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/></svg><span class="nav-label" data-i18n="cat_title"></span></button>
@@ -90,6 +91,22 @@
       <button id="filter-clear" type="button" class="btn" data-i18n="filter_clear_all"></button>
       <button id="filter-show" type="button" class="btn primary" autofocus></button>
     </footer>
+  </dialog>
+
+  <dialog id="guide-dlg" class="sheet" aria-labelledby="guide-title">
+    <header class="sheet-head">
+      <h2 id="guide-title" data-i18n="guide_title"></h2>
+      <button id="guide-x" type="button" class="icon-btn" data-i18n-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="sheet-body">
+      <p id="guide-hint" class="help"></p>
+      <div id="guide-log" class="guide-log" role="log" aria-live="polite"></div>
+      <form id="guide-form" class="guide-form">
+        <input id="guide-input" type="text" maxlength="500" dir="auto" autocomplete="off" data-i18n-placeholder="guide_placeholder" data-i18n-label="guide_title">
+        <button id="guide-send" type="submit" class="btn primary" data-i18n="guide_send"></button>
+        <button id="guide-new" type="button" class="btn" data-i18n="guide_new"></button>
+      </form>
+    </div>
   </dialog>
 
   <dialog id="pl-dlg" class="sheet" aria-labelledby="pl-title">
@@ -444,6 +461,14 @@
           </div>
           <p id="calc-out" class="calc-out" role="status" aria-live="polite"></p>
         </div>
+        <h3 class="set-h" data-i18n="set_g_ai"></h3>
+        <label for="set-ai-url" data-i18n="settings_ai_url"></label>
+        <input id="set-ai-url" type="text" dir="ltr" autocomplete="off" spellcheck="false" placeholder="https://api.openai.com/v1">
+        <label for="set-ai-key" data-i18n="settings_ai_key"></label>
+        <input id="set-ai-key" type="password" dir="ltr" autocomplete="off">
+        <label for="set-ai-model" data-i18n="settings_ai_model"></label>
+        <input id="set-ai-model" type="text" dir="ltr" autocomplete="off" spellcheck="false">
+        <p class="help" data-i18n="settings_ai_hint"></p>
         <h3 class="set-h" data-i18n="set_g_backup"></h3>
         <div class="row">
           <button id="backup-export" type="button" class="btn" data-i18n="backup_export"></button>

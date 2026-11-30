@@ -39,6 +39,7 @@ const { diffWish, saveWish, unchangedReceipt } = require('./core/lists.js');
 const { episodesIn, episodeFilter } = require('./core/seasons.js');
 const { readSeriesFolder, countEpisodes, videosUnder } = require('./core/series-folder.js');
 const seasonCounts = require('./core/seasoncounts.js');
+const { askGuide, LIMIT: GUIDE_LIMIT } = require('./core/guide.js');
 const { ProviderError } = require('./core/errors.js');
 // the first private-network address of this computer: what a phone on the same Wi-Fi can reach
 function defaultLanAddress() {
@@ -78,7 +79,7 @@ function catalogRow(e, lang) {
 // "The Batman!" and "the batman" are the same name
 const nameKey = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
-const SETTING_KEYS = ['language', 'omdbKey', 'patterns', 'ignore', 'collections', 'translateEmail', 'autoTranslate', 'priceMovie', 'priceSeason', 'priceEpisode', 'shopName', 'phoneCatalog', 'phoneInternet', 'catalogPort', 'catalogCodeEnabled', 'catalogCodeMinutes'];
+const SETTING_KEYS = ['language', 'omdbKey', 'aiBaseUrl', 'aiKey', 'aiModel', 'patterns', 'ignore', 'collections', 'translateEmail', 'autoTranslate', 'priceMovie', 'priceSeason', 'priceEpisode', 'shopName', 'phoneCatalog', 'phoneInternet', 'catalogPort', 'catalogCodeEnabled', 'catalogCodeMinutes'];
 const PRICE_KEYS = ['priceMovie', 'priceSeason', 'priceEpisode'];
 const RECENT_COPY_MS = 30 * 60 * 1000;
 
@@ -716,6 +717,7 @@ function createApi({
         let v = partial[k];
         if (PRICE_KEYS.includes(k)) { v = Number(v); v = Number.isFinite(v) && v > 0 ? v : 0; }
         if (k === 'shopName') v = String(v ?? '').trim().slice(0, 80);
+        if (k === 'aiBaseUrl' || k === 'aiKey' || k === 'aiModel') v = String(v ?? '').trim().slice(0, k === 'aiKey' ? 300 : 200);
         if (k === 'phoneCatalog' || k === 'phoneInternet' || k === 'catalogCodeEnabled') v = !!v;
         if (k === 'catalogCodeMinutes') v = rotationMinutes(v);
         if (k === 'catalogPort') { v = Number(v); v = Number.isInteger(v) && v >= 0 && v <= 65535 ? v : 8787; }
@@ -836,6 +838,40 @@ function createApi({
       const episodeCounts = db.prepare(`SELECT season, COUNT(*) count FROM episodes
         WHERE title_id = ? AND season > 0 AND number > 0 GROUP BY season ORDER BY season`).all(entry.titleId);
       return { ...entry, episodeCounts };
+    },
+    // The film guide (owner only): a chat model that looks things up in the archive through one search tool.
+    // history = the typed turns [{role: 'user'|'assistant', content}] ending with the owner's question -> {ok, text, items} or {ok:false, error}
+    async askGuide(history) {
+      const turns = (Array.isArray(history) ? history : []).slice(-10)
+        .filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+        .map((m) => ({ role: m.role, content: m.content.slice(0, 1000) }));
+      if (!turns.length || turns[turns.length - 1].role !== 'user') return { ok: false, error: 'empty' };
+      const names = (list) => list.slice(0, 40).map((x) => x.name);
+      const all = search.query({});
+      const num = (v) => { const n = parseFloat(v); return Number.isNaN(n) ? null : n; };
+      const archive = {
+        hints: { genres: names(all.genres), countries: names(all.countryCounts) },
+        search: (a) => {
+          const tab = ['movie', 'series', 'anime', 'animation'].includes(a.kind) ? a.kind : 'all';
+          const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 6) : []);
+          const sort = ['rating', 'year', 'name', 'added'].includes(a.sort) ? a.sort : 'rating';
+          const from = Number.isFinite(+a.year_from) ? +a.year_from : null;
+          const to = Number.isFinite(+a.year_to) ? +a.year_to : null;
+          const min = Number.isFinite(+a.min_rating) ? +a.min_rating : null;
+          const limit = Math.max(1, Math.min(GUIDE_LIMIT, Math.trunc(+a.limit) || 10));
+          return search.query({ query: typeof a.query === 'string' ? a.query.slice(0, 100) : '', tab, genres: list(a.genres), countries: list(a.countries), sort }).entries
+            .filter((e) => e.kind !== 'collection' && e.status === 'matched')
+            .filter((e) => (from == null || num(e.year) >= from) && (to == null || num(e.year) <= to) && (min == null || num(e.rating) >= min))
+            .slice(0, limit)
+            .map((e) => ({ key: e.key, title: e.title, persianName: e.persianName ?? undefined, year: e.year, kind: e.section ?? e.kind, genres: e.genreList, rating: e.rating,
+              director: e.director, runtime: e.runtime, countries: e.countryList, plot: e.plot ? String(e.plot).slice(0, 160) : undefined }));
+        },
+      };
+      const cfg = { baseUrl: getSetting(db, 'aiBaseUrl'), key: getSetting(db, 'aiKey'), model: getSetting(db, 'aiModel') };
+      const r = await askGuide({ cfg, history: turns, archive, fetch });
+      if (!r.ok) return r;
+      const items = r.keys.map((k) => search.find(k)).filter(Boolean).map(lightOf);
+      return { ok: true, text: r.text, items };
     },
     // films of the archive that resemble this one, with why (genre, director, actors, country, tags)
     // the same series or franchise (by name, or the same owner folder), oldest first; shown before the similar list

@@ -274,6 +274,48 @@
       e.year || genres.length || mine.length || marks.length ? h('span', { class: 'meta' }, e.year ? h('span', { class: 'year' }, String(e.year)) : null, ...marks, ...mine, ...genres) : null));
   }
 
+  // ---- film guide: the owner asks a chat model what to watch; it answers from the archive only ----
+  let guideTurns = []; // [{role: 'user'|'assistant', content}] kept in memory only
+  function paintGuide() {
+    const log = $('guide-log');
+    log.replaceChildren(...guideTurns.map((m) => h('div', { class: `guide-msg ${m.role === 'user' ? 'me' : 'bot'}${m.error ? ' bad' : ''}` },
+      h('p', { dir: 'auto' }, m.content),
+      m.items?.length ? h('div', { class: 'guide-cards' }, m.items.map((e) => h('button', {
+        type: 'button', class: 'chip', onclick: () => { $('guide-dlg').close(); select(e.key); },
+      }, shownTitle(e), e.year ? ` (${e.year})` : ''))) : null)));
+    log.scrollTop = log.scrollHeight;
+  }
+  async function openGuide() {
+    const s = await api.getSettings();
+    const ready = !!(s.aiBaseUrl && s.aiModel);
+    $('guide-hint').textContent = t(ready ? 'guide_hint' : 'guide_not_configured');
+    for (const id of ['guide-input', 'guide-send']) $(id).disabled = !ready;
+    paintGuide();
+    if (!$('guide-dlg').open) $('guide-dlg').showModal();
+    if (ready) $('guide-input').focus();
+  }
+  $('guide-btn').addEventListener('click', openGuide);
+  $('guide-x').addEventListener('click', () => $('guide-dlg').close());
+  $('guide-new').addEventListener('click', () => { guideTurns = []; paintGuide(); $('guide-input').focus(); });
+  $('guide-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const text = $('guide-input').value.trim();
+    if (!text || $('guide-send').disabled) return;
+    $('guide-input').value = '';
+    guideTurns.push({ role: 'user', content: text });
+    const wait = { role: 'assistant', content: t('guide_thinking') };
+    guideTurns.push(wait);
+    paintGuide();
+    $('guide-send').disabled = true;
+    let r;
+    try { r = await api.askGuide(guideTurns.filter((m) => m !== wait && !m.error).map(({ role, content }) => ({ role, content }))); } catch { r = { ok: false, error: 'network' }; }
+    guideTurns.splice(guideTurns.indexOf(wait), 1);
+    guideTurns.push(r.ok ? { role: 'assistant', content: r.text, items: r.items } : { role: 'assistant', content: t(`guide_err_${r.error}`), error: true });
+    $('guide-send').disabled = false;
+    paintGuide();
+    $('guide-input').focus();
+  });
+
   // ---- my collections: named lists with a note, films in the order the owner chose ----
   let plId = null; // the collection shown in #pl-dlg
   const plMsg = (text = '') => { $('pl-msg').textContent = text; };
@@ -2661,6 +2703,9 @@
     const s = await api.getSettings();
     paintPhone();
     $('set-key').value = s.omdbKey;
+    $('set-ai-url').value = s.aiBaseUrl || '';
+    $('set-ai-key').value = s.aiKey || '';
+    $('set-ai-model').value = s.aiModel || '';
     $('set-patterns').value = s.patterns.join('\n');
     $('set-email').value = s.translateEmail || '';
     $('set-auto-translate').checked = s.autoTranslate !== false;
@@ -2695,6 +2740,9 @@
     const lines = (id) => $(id).value.split('\n').map((x) => x.trim()).filter(Boolean);
     await api.setSettings({
       omdbKey: $('set-key').value.trim(),
+      aiBaseUrl: $('set-ai-url').value,
+      aiKey: $('set-ai-key').value,
+      aiModel: $('set-ai-model').value,
       patterns: lines('set-patterns'),
       translateEmail: $('set-email').value.trim(),
       autoTranslate: $('set-auto-translate').checked,

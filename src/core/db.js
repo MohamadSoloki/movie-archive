@@ -9,6 +9,9 @@ const DEFAULTS = {
   collections: [],
   language: 'fa',
   omdbKey: '',
+  aiBaseUrl: '', // film guide: an OpenAI-compatible service (or a local one); empty = the guide is off
+  aiKey: '',
+  aiModel: '',
   translateEmail: '',
   autoTranslate: true,
   priceEpisode: 0,
