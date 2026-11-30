@@ -2636,6 +2636,10 @@
     }
     $('phone-note').hidden = !note;
     $('phone-note').textContent = note;
+    $('phone-help').hidden = !info.running;
+    const alts = info.urls ?? [];
+    $('phone-alt-h').hidden = !alts.length;
+    $('phone-alt').replaceChildren(...alts.map((u) => h('li', {}, u)));
     // reachable from the customer's own internet: only offered while the catalog is on
     $('internet-box').hidden = !info.running;
     if (!info.running) return;

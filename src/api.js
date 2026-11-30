@@ -41,12 +41,28 @@ const { readSeriesFolder, countEpisodes, videosUnder } = require('./core/series-
 const seasonCounts = require('./core/seasoncounts.js');
 const { askGuide, LIMIT: GUIDE_LIMIT } = require('./core/guide.js');
 const { ProviderError } = require('./core/errors.js');
-// the first private-network address of this computer: what a phone on the same Wi-Fi can reach
-function defaultLanAddress() {
-  for (const list of Object.values(os.networkInterfaces())) {
-    for (const i of list ?? []) if (i.family === 'IPv4' && !i.internal) return i.address;
+// IPv4 addresses of this computer, best first: what a phone on the same Wi-Fi is most likely to reach.
+// Link-local (169.254.x) is dropped; VPN / virtual adapters (Hyper-V, WSL, VirtualBox, Docker, Tailscale...) go last.
+const VIRTUAL_NIC = /vethernet|virtual|vmware|vbox|hyper-v|wsl|docker|veth|br-|tailscale|zerotier|vpn|tun|tap|loopback|bluetooth/i;
+function lanRank(name, address) {
+  const [a, b] = address.split('.').map(Number);
+  let rank = a === 192 && b === 168 ? 0 : a === 10 ? 1 : a === 172 && b >= 16 && b <= 31 ? 2 : 3;
+  if (VIRTUAL_NIC.test(name)) rank += 10;
+  else if (/wi-?fi|wlan|wireless|ethernet|^en\d|^eth/i.test(name)) rank -= 0.5;
+  return rank;
+}
+function lanCandidates(interfaces = os.networkInterfaces()) {
+  const found = [];
+  for (const [name, list] of Object.entries(interfaces)) {
+    for (const i of list ?? []) {
+      if (i.family !== 'IPv4' || i.internal || i.address.startsWith('169.254.')) continue;
+      found.push({ address: i.address, name, rank: lanRank(name, i.address) });
+    }
   }
-  return '127.0.0.1';
+  return found.sort((x, y) => x.rank - y.rank).map(({ address, name }) => ({ address, name }));
+}
+function defaultLanAddress() {
+  return lanCandidates()[0]?.address ?? '127.0.0.1';
 }
 const defaultQr = (text) => require('qrcode').toDataURL(text, { margin: 1, width: 240 });
 
@@ -704,7 +720,9 @@ function createApi({
   }
   async function catalogInfo() {
     if (!catalogServer.running || !catalogUrl) return { running: false };
-    return { running: true, url: catalogUrl, qr: await qr(catalogUrl), internet: await internetInfo() };
+    // other addresses of this computer, for when the first one is a VPN / virtual adapter the phone cannot reach
+    const urls = lanCandidates().map((c) => `http://${c.address}:${catalogPortNow}`).filter((u) => u !== catalogUrl);
+    return { running: true, url: catalogUrl, urls, qr: await qr(catalogUrl), internet: await internetInfo() };
   }
 
   return {
