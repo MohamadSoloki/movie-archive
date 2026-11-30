@@ -1258,7 +1258,7 @@
       paintPrice(r.price);
       for (const key of [...state.cart.keys()]) toggleCart(key, '');
       for (const id of ['copy-customer', 'copy-phone', 'copy-note']) $(id).value = ''; // the next customer starts empty
-      if (currentList()) { currentList().customer = ''; currentList().phoneKeys = new Set(); saveLists(); }
+      if (currentList()) { Object.assign(currentList(), { customer: '', phone: '', note: '', phoneKeys: new Set() }); saveLists(); }
     }
     refreshCustomers();
     await updateCopyPlan();
@@ -1406,11 +1406,11 @@
 
   function saveLists() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => api.saveCopyLists(state.lists.map((l) => ({ id: l.id, name: l.name, dest: l.dest, items: [...l.cart], customer: l.customer, phoneKeys: [...l.phoneKeys], picks: l.picks }))), 400);
+    saveTimer = setTimeout(() => api.saveCopyLists(state.lists.map((l) => ({ id: l.id, name: l.name, dest: l.dest, items: [...l.cart], customer: l.customer, phone: l.phone, note: l.note, phoneKeys: [...l.phoneKeys], picks: l.picks }))), 400);
   }
 
   function makeList(name) {
-    const l = { id: newId(), name: name || t('copy_list_default', { n: state.lists.length + 1 }), dest: '', cart: new Map(), customer: '', phoneKeys: new Set(), picks: {}, changed: false };
+    const l = { id: newId(), name: name || t('copy_list_default', { n: state.lists.length + 1 }), dest: '', cart: new Map(), customer: '', phone: '', note: '', phoneKeys: new Set(), picks: {}, changed: false };
     state.lists.push(l);
     return l;
   }
@@ -1430,7 +1430,9 @@
     state.copyDest = l.dest;
     $('copy-name').value = l.name;
     $('copy-dest').value = l.dest;
-    for (const id of ['copy-customer', 'copy-phone', 'copy-note']) $(id).value = id === 'copy-customer' ? l.customer : ''; // each list keeps its own customer
+    $('copy-customer').value = l.customer; // each list keeps its own customer, phone and note
+    $('copy-phone').value = l.phone;
+    $('copy-note').value = l.note;
     renderCartBadge();
     renderGrid(); // the check marks on the cards belong to the list on screen
     renderCopy();
@@ -1438,7 +1440,7 @@
   }
 
   async function loadLists() {
-    for (const x of await api.getCopyLists()) state.lists.push({ id: x.id, name: x.name, dest: x.dest, cart: new Map(x.items), customer: x.customer ?? '', phoneKeys: new Set(x.phoneKeys ?? []), picks: x.picks ?? {}, changed: false });
+    for (const x of await api.getCopyLists()) state.lists.push({ id: x.id, name: x.name, dest: x.dest, cart: new Map(x.items), customer: x.customer ?? '', phone: x.phone ?? '', note: x.note ?? '', phoneKeys: new Set(x.phoneKeys ?? []), picks: x.picks ?? {}, changed: false });
     if (!state.lists.length) makeList();
     selectList(state.lists[0].id);
   }
@@ -1863,6 +1865,7 @@
   $('sel-tag').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); tagPicked(false); } });
   $('sel-copy').addEventListener('click', copyPicked);
   $('copy-btn').addEventListener('click', async () => { renderCopy(); $('copy-dlg').showModal(); updateCopyPlan(); loadRemovable(); refreshCustomers(); await loadCopies(); });
+  for (const [id, field] of [['copy-phone', 'phone'], ['copy-note', 'note']]) $(id).addEventListener('input', () => { if (currentList()) { currentList()[field] = $(id).value.trim(); saveLists(); } });
   $('copy-customer').addEventListener('input', () => { if (currentList()) { currentList().customer = $('copy-customer').value.trim(); saveLists(); } clearTimeout(deliveredTimer); deliveredTimer = setTimeout(updateDelivered, 250); });
   $('copy-x').addEventListener('click', () => { if (!state.copying) $('copy-dlg').close(); });
   $('copy-dlg').addEventListener('cancel', (ev) => { if (state.copying) ev.preventDefault(); }); // Esc must not hide a running copy
@@ -2365,6 +2368,8 @@
     let l = await listOfCustomer(w.name);
     if (!l && !wanted.length) { setStatus(t('wish_cleared')); return; }
     if (!l) { l = makeList(w.name); l.customer = w.name; }
+    if (!l.phone && w.phone) l.phone = w.phone;
+    if (!l.note && w.note) l.note = w.note;
     const known = await Promise.all(wanted.map(async (k) => [k, !!(await api.getEntry(k))]));
     const here = new Set(known.filter(([, ok]) => ok).map(([k]) => k));
     const diff = await api.diffWish({ have: [...l.cart.keys()], fromPhone: [...l.phoneKeys], wanted: wanted.filter((k) => here.has(k)) });
@@ -2386,7 +2391,7 @@
     const live = running ? await api.updateTransfer({ add: diff.add, remove: diff.remove, picks: Object.fromEntries(diff.add.filter((k) => l.picks[k]).map((k) => [k, l.picks[k]])) }) : null;
     setStatus(live?.ok ? t('wish_live', { list: l.name, a: live.added, r: live.removed, k: live.kept.length })
       : t('wish_applied', { list: l.name, a: diff.add.length, r: diff.remove.length }));
-    if (l.id === state.listId) $('copy-customer').value = w.name;
+    if (l.id === state.listId) { $('copy-customer').value = w.name; $('copy-phone').value = l.phone; $('copy-note').value = l.note; }
   }
 
   // lists customers sent from their phones; one tap moves a list into the customer's own copy list

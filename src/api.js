@@ -1322,7 +1322,7 @@ function createApi({
           const p = cleanPick(v);
           if (str(k, 300) && (p.seasons.length || Object.keys(p.episodes).length)) picks[k] = p;
         }
-        return [{ id, name, dest: str(l.dest, 500) ?? '', items, customer: str(l.customer, 80) ?? '', phoneKeys, picks }];
+        return [{ id, name, dest: str(l.dest, 500) ?? '', items, customer: str(l.customer, 80) ?? '', phone: str(l.phone, 30) ?? '', note: str(l.note, 200) ?? '', phoneKeys, picks }];
       });
       setSetting(db, 'copyLists', clean);
       return { ok: true };
