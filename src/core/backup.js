@@ -122,7 +122,7 @@ function importData(db, data, { postersDir = null } = {}) {
     const dup = db.prepare('SELECT 1 FROM orders WHERE customer_key = ? AND created = ?');
     for (const o of arr(data.orders)) {
       if (!Array.isArray(o?.items) || !Number.isFinite(o.created) || dup.get(orders.customerKey(o.customer), o.created)) continue;
-      orders.recordOrder(db, { customer: o.customer, phone: o.phone, note: o.note, items: o.items.filter((i) => typeof i?.ref === 'string' && typeof i.title === 'string'), bytes: o.bytes ?? 0, price: o.price ?? null, paid: o.paid ?? null }, o.created);
+      orders.recordOrder(db, { customer: o.customer, phone: o.phone, note: o.note, items: o.items.filter((i) => typeof i?.ref === 'string' && typeof i.title === 'string'), bytes: o.bytes ?? 0, price: o.price ?? null, paid: o.paid ?? null, source: o.source }, o.created);
       out.orders += 1;
     }
     const rq = db.prepare('INSERT INTO requests(name, key, count, last) VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET count = MAX(count, excluded.count), last = MAX(last, excluded.last)');

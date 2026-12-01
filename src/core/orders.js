@@ -32,11 +32,12 @@ function priceOf(jobs, prices = {}) {
 }
 
 // `paid` = what the customer handed over now; left out it means the whole price. Without a price nothing is owed.
-function recordOrder(db, { customer = '', phone = '', note = '', items, bytes = 0, price = null, paid = null }, now) {
+const SOURCES = new Set(['customer', 'mixed', 'manual']);
+function recordOrder(db, { customer = '', phone = '', note = '', items, bytes = 0, price = null, paid = null, source = null }, now) {
   const name = clean(customer, 80);
   const paidNow = price == null ? 0 : Math.min(price, Math.max(0, Math.round(Number(paid ?? price)) || 0));
-  const id = Number(db.prepare('INSERT INTO orders(customer, customer_key, phone, note, created, bytes, price, paid) VALUES(?,?,?,?,?,?,?,?)')
-    .run(name, customerKey(name), clean(phone, 30) || null, clean(note, 200) || null, now, bytes, price, paidNow).lastInsertRowid);
+  const id = Number(db.prepare('INSERT INTO orders(customer, customer_key, phone, note, created, bytes, price, paid, source) VALUES(?,?,?,?,?,?,?,?,?)')
+    .run(name, customerKey(name), clean(phone, 30) || null, clean(note, 200) || null, now, bytes, price, paidNow, SOURCES.has(source) ? source : null).lastInsertRowid);
   const ins = db.prepare('INSERT INTO order_items(order_id, ref, title, year, kind, detail) VALUES(?,?,?,?,?,?)');
   for (const i of items) ins.run(id, i.ref, i.title, i.year ?? null, i.kind ?? null, i.detail ?? '');
   return id;
@@ -51,7 +52,7 @@ function listOrders(db, { customer, from, before } = {}) {
   const rows = db.prepare(`SELECT * FROM orders${where} ORDER BY created DESC, id DESC`).all(...values);
   const items = db.prepare('SELECT ref, title, year, kind, detail FROM order_items WHERE order_id = ? ORDER BY rowid');
   return rows.map((r) => ({ id: r.id, customer: r.customer, phone: r.phone, note: r.note, created: r.created, bytes: r.bytes, price: r.price,
-    paid: r.paid, due: dueOf(r),
+    paid: r.paid, due: dueOf(r), source: r.source ?? null,
     items: items.all(r.id).map((i) => ({ ...i })) }));
 }
 

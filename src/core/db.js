@@ -125,6 +125,10 @@ function openDb(file = ':memory:') {
   }
   if (!wishColumns.includes('edit_key_hash')) db.exec('ALTER TABLE wishes ADD COLUMN edit_key_hash TEXT');
   if (!wishColumns.includes('updated')) db.exec('ALTER TABLE wishes ADD COLUMN updated INTEGER');
+  // the version (updated or created) of the list that was already moved into a copy list
+  if (!wishColumns.includes('applied')) db.exec('ALTER TABLE wishes ADD COLUMN applied INTEGER');
+  // where an order's list came from: customer (phone catalog), mixed (customer list + films the shop added) or manual; NULL = recorded before this existed
+  if (!db.prepare('PRAGMA table_info(orders)').all().some((c) => c.name === 'source')) db.exec('ALTER TABLE orders ADD COLUMN source TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS wishes_edit_key ON wishes(edit_key_hash)');
   for (const [name, type] of TITLE_COLUMNS) {
     if (!have.includes(name)) db.exec(`ALTER TABLE titles ADD COLUMN ${name} ${type}`);

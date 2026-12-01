@@ -1233,6 +1233,14 @@
     $('copy-go').disabled = !state.copying && !(state.copyPlan?.ok && state.copyPlan.jobs.length);
   }
 
+  // where the list being copied came from: all films sent by the customer from the phone, some of them, or none (made by hand)
+  function listSource() {
+    const l = currentList();
+    const keys = [...state.cart.keys()];
+    const fromPhone = l ? keys.filter((k) => l.phoneKeys.has(k)).length : 0;
+    return !fromPhone ? 'manual' : fromPhone === keys.length ? 'customer' : 'mixed';
+  }
+
   async function runCopy() {
     if (state.copying) { api.cancelTransfer(); return; }
     state.copying = true;
@@ -1253,7 +1261,7 @@
     let r;
     try {
       r = await api.startTransfer({ keys: [...state.cart.keys()], destDir: state.copyDest, name: $('copy-name').value.trim(), picks: picksNow(),
-        customer: $('copy-customer').value.trim(), phone: $('copy-phone').value.trim(), note: $('copy-note').value.trim() });
+        customer: $('copy-customer').value.trim(), phone: $('copy-phone').value.trim(), note: $('copy-note').value.trim(), source: listSource() });
     } catch { r = { ok: false, error: 'busy' }; }
     state.copying = false;
     $('copy-bar').hidden = true;
@@ -1352,7 +1360,7 @@
       const charges = o.price == null ? [] : [
         ['sales_income', amount(o.price)], ['sales_paid', amount(o.paid)], ['delivery_report_due', amount(o.due)],
       ];
-      const summary = [['delivery_report_items', number(o.items.length)], ['delivery_report_size', o.bytes ? size(o.bytes) : missing], ...charges];
+      const summary = [['delivery_report_items', number(o.items.length)], ...(o.source ? [['delivery_report_source', t(`order_source_${o.source}`)]] : []), ['delivery_report_size', o.bytes ? size(o.bytes) : missing], ...charges];
       return h('article', { class: 'delivery-order' }, h('table', {},
         h('colgroup', {}, h('col', { class: 'delivery-title-col' }), h('col', { class: 'delivery-year-col' }), h('col')),
         h('thead', {},
@@ -2348,29 +2356,20 @@
   });
   $('cinema-list-x').addEventListener('click', () => $('cinema-list-dlg').close());
 
-  // a new or edited list: a number on the reports button and one line in the status bar
-  let seenWishes = null;
-  let toldWishes = new Map();
+  // Lists customers send from the phone catalog go straight into their copy list (made on the first list, found again after).
+  // A list the app has not applied yet (it also arrives while the app is closed) is applied here, oldest first.
+  let wishBusy = false;
   const wishVersion = (w) => w.updated ?? w.created;
-  const wishVersions = (rows) => new Map(rows.map((w) => [w.id, wishVersion(w)]));
-  function paintWishBadge(n) {
-    $('rep-badge').hidden = !n;
-    $('rep-badge').textContent = String(n);
-  }
   async function pollWishes() {
-    const rows = await api.getWishes();
-    if (seenWishes === null) { seenWishes = wishVersions(rows); return; }
-    const fresh = rows.filter((w) => seenWishes.get(w.id) !== wishVersion(w));
-    paintWishBadge(fresh.length);
-    const latest = fresh.find((w) => toldWishes.get(w.id) !== wishVersion(w));
-    toldWishes = wishVersions(fresh);
-    if (latest) {
-      const mine = await listOfCustomer(latest.name);
-      if (mine) { mine.changed = mine.id !== state.listId; renderListSelect(); }
-      const message = mine ? 'wish_changed' : (latest.updated != null ? 'wish_edited_inbox' : 'wish_new');
-      setStatus(t(message, { name: latest.name, n: fresh.length, list: mine?.name }));
-      if ($('rep-dlg').open && repTab === 'wishes') await renderReports();
-    }
+    if (wishBusy) return;
+    wishBusy = true;
+    try {
+      const rows = (await api.getWishes()).filter((w) => w.applied !== wishVersion(w)).sort((x, y) => wishVersion(x) - wishVersion(y));
+      for (const w of rows) {
+        await applyWish(w);
+        await api.markWishApplied(w.id, wishVersion(w));
+      }
+    } finally { wishBusy = false; }
   }
 
   // The list made for a customer (found by name, the way the order history tells customers apart), if there is one.
@@ -2381,7 +2380,7 @@
   }
 
   // Put a customer's phone selection into THEIR list (made on the first time, found again after): two customers never share a list,
-  // and a second selection from the same customer is added to the first one. The owner confirms what it changes.
+  // and a second selection from the same customer replaces what that customer picked before (films the shop added by hand stay).
   async function applyWish(w) {
     const wanted = w.items.map((i) => i.key);
     const titleOf = new Map(w.items.map((i) => [i.key, i.title]));
@@ -2396,9 +2395,6 @@
     const chosen = new Map(w.items.filter((i) => i.sel && here.has(i.key)).map((i) => [i.key, i.sel]));
     const picksChanged = [...chosen].some(([k, s]) => JSON.stringify(l.picks[k]) !== JSON.stringify(s)) || [...l.cart.keys()].some((k) => l.picks[k] && here.has(k) && wanted.includes(k) && !chosen.has(k));
     if (!diff.add.length && !diff.remove.length && !picksChanged) { setStatus(t('wish_nochange', { list: l.name })); return; }
-    const names = (keys) => joinList(keys.map((k) => titleOf.get(k) ?? l.cart.get(k) ?? k));
-    if (l.cart.size && !window.confirm([t('wish_confirm', { list: l.name }),
-      diff.add.length ? t('wish_confirm_add', { titles: names(diff.add) }) : '', diff.remove.length ? t('wish_confirm_remove', { titles: names(diff.remove) }) : ''].filter(Boolean).join('\n'))) return;
     const running = state.copying && l.id === state.listId;
     for (const k of diff.add) l.cart.set(k, titleOf.get(k) ?? k);
     for (const k of diff.remove) { l.cart.delete(k); delete l.picks[k]; }
@@ -2414,35 +2410,6 @@
     if (l.id === state.listId) { $('copy-customer').value = w.name; $('copy-phone').value = l.phone; $('copy-note').value = l.note; }
   }
 
-  // lists customers sent from their phones; one tap moves a list into the customer's own copy list
-  REPORTS.wishes = async (body) => {
-    const list = h('ul', { class: 'plain orders' });
-    const paint = async () => {
-      const rows = await api.getWishes();
-      // a film this customer already got (by name) is marked, the same warning the copy dialog gives
-      for (const w of rows) w.delivered = await api.getDelivered({ customer: w.name, keys: w.items.map((i) => i.key) });
-      seenWishes = wishVersions(rows);
-      toldWishes.clear();
-      paintWishBadge(0);
-      list.replaceChildren(...(rows.length ? rows.map((w) => h('li', { class: 'order' },
-        h('div', { class: 'order-head' }, h('strong', { dir: 'auto' }, `#${w.id} ${w.name}`),
-          h('span', { class: 'help' }, w.updated == null ? dateOf(w.created, true) : t('wish_edited_time', { time: dateOf(w.updated, true) }))),
-        h('p', { class: 'help', dir: 'auto' }, [w.phone, w.note].filter(Boolean).join(' · ')),
-        w.items.length ? h('ul', { class: 'plain' }, w.items.map((i) => h('li', { dir: 'auto' }, i.year ? `${i.title} (${i.year})` : i.title,
-          w.delivered[i.key] ? h('span', { class: 'help' }, ` · ${t('wish_had', { date: dateOf(w.delivered[i.key].created) })}`) : null)))
-          : h('p', { class: 'help' }, t('wish_cleared')),
-        h('div', { class: 'row' },
-          h('button', { type: 'button', class: 'btn primary', onclick: async () => {
-            const latest = (await api.getWishes()).find((row) => row.id === w.id && row.created === w.created);
-            if (latest) await applyWish(latest);
-            if (!latest || wishVersion(latest) !== wishVersion(w)) await paint();
-          } }, t('wish_add')),
-          h('button', { type: 'button', class: 'btn', onclick: async () => { await api.removeWish(w.id); paint(); } }, t('wish_delete')))))
-        : [h('li', { class: 'help' }, t('wish_empty'))]));
-    };
-    await paint();
-    body.replaceChildren(h('p', { class: 'help' }, t('wish_help')), list);
-  };
   // a payment that comes later: the amount typed is added to what was paid
   function payRow(o, done) {
     const input = h('input', { type: 'text', inputmode: 'numeric', dir: 'ltr', maxlength: '14', autocomplete: 'off', placeholder: t('order_pay_ph'), 'aria-label': t('order_pay_ph') });
@@ -2544,7 +2511,7 @@
             h('span', { class: 'help' }, dateOf(o.created, true)),
             o.price != null ? h('span', { class: 'price' }, money(o.price)) : null,
             o.due > 0 ? h('span', { class: 'price bad' }, t('order_due', { n: money(o.due) })) : null),
-          h('p', { class: 'help' }, t('order_summary', { n: o.items.length, size: size(o.bytes) }) + (o.phone ? ` · ${o.phone}` : '') + (o.note ? ` · ${o.note}` : '')),
+          h('p', { class: 'help' }, t('order_summary', { n: o.items.length, size: size(o.bytes) }) + (o.source ? ` · ${t(`order_source_${o.source}`)}` : '') + (o.phone ? ` · ${o.phone}` : '') + (o.note ? ` · ${o.note}` : '')),
           h('details', {}, h('summary', {}, joinList(o.items.slice(0, 3).map((i) => i.title)) + (o.items.length > 3 ? '…' : '')),
             h('ul', { class: 'plain' }, o.items.map((i) => h('li', { dir: 'auto' }, i.detail ? `${i.title} · ${i.detail}` : i.title)))),
           h('div', { class: 'row' },

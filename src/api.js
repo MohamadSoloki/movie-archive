@@ -397,7 +397,7 @@ function createApi({
       result.price = price;
       result.orderId = orders.recordOrder(db, { customer: request.customer, phone: request.phone, note: request.note,
         items: okJobs.flatMap(itemsOfJob), bytes: doneBytes, price: price ? price.total : null,
-        paid: paidOf(request.paid) }, now());
+        paid: paidOf(request.paid), source: request.source }, now());
     }
     if (manifest.length) {
       const id = copies.saveCopy(db, { name: path.basename(plan.target), target: plan.target, files: manifest }, now());
@@ -1558,8 +1558,15 @@ function createApi({
       return catalogInfo();
     },
     async getWishes() {
-      return db.prepare('SELECT id, name, phone, note, created, updated, items FROM wishes ORDER BY COALESCE(updated, created) DESC, id DESC').all()
+      return db.prepare('SELECT id, name, phone, note, created, updated, applied, items FROM wishes ORDER BY COALESCE(updated, created) DESC, id DESC').all()
         .map((w) => ({ ...w, items: JSON.parse(w.items) }));
+    },
+    // a customer's list was moved into a copy list (version = updated ?? created); applied lists older than two weeks are dropped so the inbox never fills up
+    async markWishApplied(id, version) {
+      if (!Number.isFinite(version)) return { ok: false };
+      db.prepare('UPDATE wishes SET applied = ? WHERE id = ? AND COALESCE(updated, created) = ?').run(version, id, version);
+      db.prepare('DELETE FROM wishes WHERE applied IS NOT NULL AND COALESCE(updated, created) < ?').run(now() - 14 * 86400000);
+      return { ok: true };
     },
     async removeWish(id) {
       db.prepare('DELETE FROM wishes WHERE id = ?').run(id);
