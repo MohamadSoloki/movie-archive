@@ -444,8 +444,8 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     $('submit').disabled = sending || saved || (!n && !wishId);
     $('submit').textContent = sending ? T.sending : saved ? T.saved : wishId ? T.updateList : T.submit;
     $('clearAll').disabled = sending || !n;
-    var label = saved ? T.saved + ' · ' + T.receipt + ' ' + formatNumber(wishId) : 'مرور لیست (' + formatNumber(n) + ')';
-    $('open').textContent = label + (hasPrice() ? ' · ' + money(priceOfCounts(totals())) : '');
+    var label = saved ? T.saved + ' · ' + T.receipt + ' ' + formatNumber(wishId) : 'بررسی لیست (' + formatNumber(n) + ')';
+    $('open').textContent = label;
   }
   function browserEditKey() {
     editKey = store('wishEditKey') || editKey;
