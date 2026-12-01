@@ -24,6 +24,27 @@ function seasonOf(name) {
   return { n: m[1], prefix, range: RANGE.test(name.slice(m.index + m[0].length)) };
 }
 
+// An IMDb id (tt1234567) written in a .nfo or .url file of a folder: downloads usually carry one, and it is exact.
+// Read-only; at most 4 small files per folder. `ls` = the folder's entries.
+const IMDB_ID = /(?<![A-Za-z\d])tt\d{7,9}(?!\d)/;
+function imdbIdIn(fsApi, abs, ls) {
+  if (!ls) return null;
+  let tried = 0;
+  for (const d of ls) {
+    if (!d.isFile() || !/\.(?:nfo|url)$/i.test(d.name) || tried >= 4) continue;
+    tried += 1;
+    try {
+      const file = path.join(abs, d.name);
+      if (fsApi.statSync(file).size > 262144) continue;
+      const found = IMDB_ID.exec(String(fsApi.readFileSync(file, 'latin1')));
+      if (found) return found[0].toLowerCase();
+    } catch {
+      // an unreadable note is just no hint
+    }
+  }
+  return null;
+}
+
 // Directory entries, or null when the directory cannot be read.
 function list(fsApi, dir) {
   try {
@@ -58,7 +79,9 @@ function scanFolder(absPath, relPath, { ignore = [], collections = [], fsApi = n
     const season = parsed && !parsed.range ? parsed : null;
     const shown = parsed?.range ? parsed.prefix || parentName || name : name; // clean show name for a multi-season folder
     if (season) {
-      entries.push({ name, relPath: rel, isEmpty, season: season.n, titleName: season.prefix || parentName || name, collection });
+      // the series' own note sits in the folder above its seasons; a season folder may hold per-episode notes, so the parent comes first
+      const imdbId = imdbIdIn(fsApi, path.dirname(abs), list(fsApi, path.dirname(abs))) || imdbIdIn(fsApi, abs, ls);
+      entries.push({ name, relPath: rel, isEmpty, season: season.n, titleName: season.prefix || parentName || name, collection, imdbId });
       return;
     }
     const dirs = ls.filter((d) => d.isDirectory() && !skipped(d.name)).map((d) => d.name);
@@ -80,7 +103,7 @@ function scanFolder(absPath, relPath, { ignore = [], collections = [], fsApi = n
       for (const sub of dirs) walk(path.join(abs, sub), joinRel(rel, sub), sub, shown, depth + 1, inner);
       return;
     }
-    entries.push({ name, relPath: rel, isEmpty, season: null, titleName: shown, collection });
+    entries.push({ name, relPath: rel, isEmpty, season: null, titleName: shown, collection, imdbId: imdbIdIn(fsApi, abs, ls) });
   }
 
   const rootName = path.basename(absPath);

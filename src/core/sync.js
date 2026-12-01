@@ -4,9 +4,11 @@ const { parseFolderName } = require('./pattern.js');
 function syncScan(db, { driveSerial, rootRel, scan, patterns }) {
   if (!scan.ok) return 0; // unreadable root must not turn everything into "missing"
 
-  const find = db.prepare('SELECT id, pinned, status FROM locations WHERE drive_serial = ? AND rel_path = ?');
-  const insert = db.prepare(`INSERT INTO locations(drive_serial, rel_path, folder_name, parsed_title, parsed_year, season, guessed, is_empty, collection)
-    VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const find = db.prepare('SELECT id, pinned, status, imdb_hint FROM locations WHERE drive_serial = ? AND rel_path = ?');
+  const insert = db.prepare(`INSERT INTO locations(drive_serial, rel_path, folder_name, parsed_title, parsed_year, season, guessed, is_empty, collection, imdb_hint)
+    VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  // a new IMDb id from a note file puts an unmatched folder back in the queue; a hint that disappears is kept
+  const setHint = db.prepare("UPDATE locations SET imdb_hint = ?1, status = CASE WHEN status = 'review' AND pinned = 0 THEN 'pending' ELSE status END WHERE id = ?2");
   const touch = db.prepare('UPDATE locations SET missing = 0, is_empty = ?, collection = ? WHERE id = ?');
   // a review location whose parse changed (new patterns) is queued again; unchanged ones stay in review
   const reparse = db.prepare(`UPDATE locations SET
@@ -25,11 +27,12 @@ function syncScan(db, { driveSerial, rootRel, scan, patterns }) {
       p.season = e.season ?? p.season;
       const row = find.get(driveSerial, e.relPath);
       if (!row) {
-        insert.run(driveSerial, e.relPath, e.name, p.title, p.year, p.season, p.by === 'auto' ? 1 : 0, e.isEmpty ? 1 : 0, e.collection ?? null);
+        insert.run(driveSerial, e.relPath, e.name, p.title, p.year, p.season, p.by === 'auto' ? 1 : 0, e.isEmpty ? 1 : 0, e.collection ?? null, e.imdbId ?? null);
         added += 1;
         continue;
       }
       touch.run(e.isEmpty ? 1 : 0, e.collection ?? null, row.id);
+      if (e.imdbId && e.imdbId !== row.imdb_hint && row.status !== 'matched') setHint.run(e.imdbId, row.id);
       if (!row.pinned && row.status !== 'matched') reparse.run(p.title, p.year, p.season, p.by === 'auto' ? 1 : 0, row.id);
     }
     const prefix = rootRel ? `${rootRel}/` : '';

@@ -41,6 +41,23 @@ async function resolveLocation(db, id, deps) {
     AND lower(parsed_title) = lower(?) AND parsed_year IS ? AND (season IS NULL) = (? IS NULL)`).get(id, t, loc.parsed_year, loc.season);
   if (twin) { setStatus('matched', twin.title_id); return 'matched'; }
 
+  // an IMDb id written in a note file of the folder is exact: no title guessing, and a Persian-only name does not matter.
+  // A season folder needs a series, never an episode id.
+  if (loc.imdb_hint) {
+    try {
+      const hinted = await deps.omdb.byId(loc.imdb_hint);
+      if (hinted.type === 'series' || (hinted.type === 'movie' && !loc.season)) {
+        const poster = await deps.savePoster(hinted.posterUrl, hinted.imdbId);
+        setStatus('matched', upsertTitle(db, hinted, poster));
+        db.prepare('UPDATE locations SET guessed = 0 WHERE id = ?').run(id);
+        return 'matched';
+      }
+    } catch (e) {
+      if (STOPS.has(e.kind)) return e.kind; // stays pending, retried on the next run
+      if (e.kind !== 'not_found') throw e;
+    }
+  }
+
   // OMDb and Jikan only know English titles
   if (ARABIC.test(t) && !LATIN.test(t)) { setStatus('review'); return 'review'; }
 

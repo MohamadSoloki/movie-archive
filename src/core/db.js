@@ -125,6 +125,8 @@ function openDb(file = ':memory:') {
   }
   if (!wishColumns.includes('edit_key_hash')) db.exec('ALTER TABLE wishes ADD COLUMN edit_key_hash TEXT');
   if (!wishColumns.includes('updated')) db.exec('ALTER TABLE wishes ADD COLUMN updated INTEGER');
+  // IMDb id found in a .nfo/.url file inside the folder; the matching queue asks OMDb for it directly
+  if (!db.prepare('PRAGMA table_info(locations)').all().some((c) => c.name === 'imdb_hint')) db.exec('ALTER TABLE locations ADD COLUMN imdb_hint TEXT');
   // the version (updated or created) of the list that was already moved into a copy list
   if (!wishColumns.includes('applied')) db.exec('ALTER TABLE wishes ADD COLUMN applied INTEGER');
   // where an order's list came from: customer (phone catalog), mixed (customer list + films the shop added) or manual; NULL = recorded before this existed
