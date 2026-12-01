@@ -32,6 +32,9 @@
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
+    edit: '<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14.5 7.5 3 3"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   };
   function icon(name) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -274,44 +277,136 @@
       e.year || genres.length || mine.length || marks.length ? h('span', { class: 'meta' }, e.year ? h('span', { class: 'year' }, String(e.year)) : null, ...marks, ...mine, ...genres) : null));
   }
 
-  // ---- film guide: the owner asks a chat model what to watch; it answers from the archive only ----
-  let guideTurns = []; // [{role: 'user'|'assistant', content}] kept in memory only
+  // ---- AI menu: saved chats, each with its own messages; the model answers from the archive only ----
+  let aiChats = []; // [{id, title, updated}] newest first
+  let aiId = null; // the open chat; null = a new chat that is not saved until the first question
+  let aiMsgs = []; // messages of the open chat: {role, status: ok|offtopic|error, content, items}
+  let aiReady = false;
+  const aiBusy = new Set(); // chats that wait for an answer (the owner may switch chats meanwhile)
+  const aiDay = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  function aiGroup(updated) {
+    const days = Math.round((aiDay(Date.now()) - aiDay(updated)) / 86400000);
+    return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days <= 7 ? 'week' : 'older';
+  }
+  function aiText(m) {
+    return m.status === 'error' ? t(`guide_err_${m.content}`) : m.status === 'offtopic' ? t('guide_offtopic') : m.content;
+  }
   function paintGuide() {
     const log = $('guide-log');
-    log.replaceChildren(...guideTurns.map((m) => h('div', { class: `guide-msg ${m.role === 'user' ? 'me' : 'bot'}${m.error ? ' bad' : ''}` },
-      h('p', { dir: 'auto' }, m.content),
+    const rows = aiMsgs.map((m) => h('div', { class: `guide-msg ${m.role === 'user' ? 'me' : 'bot'}${m.status === 'error' ? ' bad' : ''}` },
+      h('p', { dir: 'auto' }, aiText(m)),
       m.items?.length ? h('div', { class: 'guide-cards' }, m.items.map((e) => h('button', {
         type: 'button', class: 'chip', onclick: () => { $('guide-dlg').close(); select(e.key); },
-      }, shownTitle(e), e.year ? ` (${e.year})` : ''))) : null)));
+      }, shownTitle(e), e.year ? ` (${e.year})` : ''))) : null));
+    if (aiId !== null && aiBusy.has(aiId)) rows.push(h('div', { class: 'guide-msg bot' }, h('p', { dir: 'auto' }, t('guide_thinking'))));
+    log.replaceChildren(...rows);
     log.scrollTop = log.scrollHeight;
+    $('guide-send').disabled = !aiReady || (aiId !== null && aiBusy.has(aiId));
+    $('guide-input').disabled = !aiReady;
+  }
+  function startRename(chat, nameEl) {
+    const input = h('input', { type: 'text', class: 'ai-rename', maxlength: '60', dir: 'auto', 'aria-label': t('ai_rename'), value: chat.title });
+    let done = false;
+    const finish = async (save) => {
+      if (done) return;
+      done = true;
+      const title = input.value.trim();
+      if (save && title && title !== chat.title) await api.renameChat(chat.id, title);
+      await refreshChats();
+    };
+    input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); finish(true); } else if (ev.key === 'Escape') { ev.stopPropagation(); finish(false); } });
+    input.addEventListener('blur', () => finish(true));
+    nameEl.replaceWith(input);
+    input.focus();
+    input.select();
+  }
+  async function deleteChat(chat) {
+    if (!await askDialog(t('ai_delete_title'), t('ai_delete_text', { title: chat.title || t('ai_untitled') }), t('ai_delete'), t('ai_cancel'))) return;
+    await api.deleteChat(chat.id);
+    aiBusy.delete(chat.id);
+    if (aiId === chat.id) { aiId = null; aiMsgs = []; }
+    await refreshChats();
+    paintGuide();
+  }
+  function paintChats() {
+    const box = $('ai-chats');
+    const kids = [];
+    let group = null;
+    for (const c of aiChats) {
+      const g = aiGroup(c.updated);
+      if (g !== group) { group = g; kids.push(h('h3', { class: 'ai-group' }, t(`ai_g_${g}`))); }
+      const name = h('span', { class: 'ai-name', dir: 'auto' }, c.title || t('ai_untitled'));
+      kids.push(h('div', { class: `ai-chat${c.id === aiId ? ' on' : ''}` },
+        h('button', { type: 'button', class: 'ai-pick', 'aria-current': c.id === aiId ? 'true' : null, onclick: () => openChat(c.id) }, name),
+        h('button', { type: 'button', class: 'icon-btn ai-act', 'aria-label': t('ai_rename'), title: t('ai_rename'), onclick: () => startRename(c, name) }, icon('edit')),
+        h('button', { type: 'button', class: 'icon-btn ai-act', 'aria-label': t('ai_delete'), title: t('ai_delete'), onclick: () => deleteChat(c) }, icon('trash'))));
+    }
+    box.replaceChildren(...kids);
+  }
+  async function refreshChats() {
+    aiChats = await api.getChats();
+    if (aiId !== null && !aiChats.some((c) => c.id === aiId)) { aiId = null; aiMsgs = []; }
+    paintChats();
+    paintGuide();
+  }
+  async function openChat(id) {
+    $('ai-wrap').classList.remove('list-open');
+    aiId = id;
+    aiMsgs = [];
+    paintChats();
+    paintGuide();
+    const r = await api.getChat(id);
+    if (aiId !== id) return; // the owner already opened another chat
+    aiMsgs = r.ok ? r.messages : [];
+    paintGuide();
+    $('guide-input').focus();
+  }
+  function newChat() {
+    $('ai-wrap').classList.remove('list-open');
+    aiId = null;
+    aiMsgs = [];
+    paintChats();
+    paintGuide();
+    $('guide-input').focus();
   }
   async function openGuide() {
     const s = await api.getSettings();
-    const ready = !!(s.aiBaseUrl && s.aiModel);
-    $('guide-hint').textContent = t(ready ? 'guide_hint' : 'guide_not_configured');
-    for (const id of ['guide-input', 'guide-send']) $(id).disabled = !ready;
-    paintGuide();
+    aiReady = !!(s.aiBaseUrl && s.aiModel);
+    $('guide-hint').textContent = t(aiReady ? 'guide_hint' : 'guide_not_configured');
     if (!$('guide-dlg').open) $('guide-dlg').showModal();
-    if (ready) $('guide-input').focus();
+    await refreshChats();
+    if (aiId !== null) { const r = await api.getChat(aiId); aiMsgs = r.ok ? r.messages : []; paintGuide(); }
+    if (aiReady) $('guide-input').focus();
   }
   $('guide-btn').addEventListener('click', openGuide);
   $('guide-x').addEventListener('click', () => $('guide-dlg').close());
-  $('guide-new').addEventListener('click', () => { guideTurns = []; paintGuide(); $('guide-input').focus(); });
+  $('guide-new').addEventListener('click', newChat);
+  $('ai-list-toggle').addEventListener('click', () => $('ai-wrap').classList.toggle('list-open'));
   $('guide-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const text = $('guide-input').value.trim();
     if (!text || $('guide-send').disabled) return;
     $('guide-input').value = '';
-    guideTurns.push({ role: 'user', content: text });
-    const wait = { role: 'assistant', content: t('guide_thinking') };
-    guideTurns.push(wait);
+    let id = aiId;
+    if (id === null) {
+      id = (await api.createChat()).id;
+      aiId = id;
+      aiChats.unshift({ id, title: text.slice(0, 60), updated: Date.now() }); // shown at once; the saved list replaces it below
+    }
+    aiMsgs.push({ role: 'user', status: 'ok', content: text, items: [] });
+    aiBusy.add(id);
+    paintChats();
     paintGuide();
-    $('guide-send').disabled = true;
     let r;
-    try { r = await api.askGuide(guideTurns.filter((m) => m !== wait && !m.error).map(({ role, content }) => ({ role, content }))); } catch { r = { ok: false, error: 'network' }; }
-    guideTurns.splice(guideTurns.indexOf(wait), 1);
-    guideTurns.push(r.ok ? { role: 'assistant', content: r.offTopic ? t('guide_offtopic') : r.text, items: r.items } : { role: 'assistant', content: t(`guide_err_${r.error}`), error: true });
-    $('guide-send').disabled = false;
+    try { r = await api.askChat(id, text); } catch { r = { ok: false, error: 'network' }; }
+    aiBusy.delete(id);
+    await refreshChats();
+    if (aiId !== id) return;
+    // the saved chat is the truth (the owner may have left and come back while the model was thinking); a failed call was not saved
+    const c = await api.getChat(id);
+    if (aiId !== id) return;
+    aiMsgs = c.ok ? c.messages : aiMsgs;
+    if (!r.ok) aiMsgs = [...aiMsgs, { role: 'assistant', status: 'error', content: r.error, items: [] }];
     paintGuide();
     $('guide-input').focus();
   });

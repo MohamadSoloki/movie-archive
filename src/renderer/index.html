@@ -95,17 +95,23 @@
 
   <dialog id="guide-dlg" class="sheet" aria-labelledby="guide-title">
     <header class="sheet-head">
+      <button id="ai-list-toggle" type="button" class="icon-btn ai-toggle" data-i18n-label="ai_toggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <h2 id="guide-title" data-i18n="guide_title"></h2>
       <button id="guide-x" type="button" class="icon-btn" data-i18n-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </header>
-    <div class="sheet-body">
-      <p id="guide-hint" class="help"></p>
-      <div id="guide-log" class="guide-log" role="log" aria-live="polite"></div>
-      <form id="guide-form" class="guide-form">
-        <input id="guide-input" type="text" maxlength="500" dir="auto" autocomplete="off" data-i18n-placeholder="guide_placeholder" data-i18n-label="guide_title">
-        <button id="guide-send" type="submit" class="btn primary" data-i18n="guide_send"></button>
-        <button id="guide-new" type="button" class="btn" data-i18n="guide_new"></button>
-      </form>
+    <div id="ai-wrap" class="ai-wrap">
+      <aside class="ai-side">
+        <button id="guide-new" type="button" class="btn primary" data-i18n="guide_new"></button>
+        <nav id="ai-chats" class="ai-chats" data-i18n-label="ai_chats"></nav>
+      </aside>
+      <section class="ai-main">
+        <p id="guide-hint" class="help"></p>
+        <div id="guide-log" class="guide-log" role="log" aria-live="polite"></div>
+        <form id="guide-form" class="guide-form">
+          <input id="guide-input" type="text" maxlength="500" dir="auto" autocomplete="off" data-i18n-placeholder="guide_placeholder" data-i18n-label="guide_title">
+          <button id="guide-send" type="submit" class="btn primary" data-i18n="guide_send"></button>
+        </form>
+      </section>
     </div>
   </dialog>
 
