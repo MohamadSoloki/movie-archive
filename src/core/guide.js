@@ -36,21 +36,26 @@ const TOOL = {
   },
 };
 
-const endpointOf = (base) => `${String(base).trim().replace(/\/+$/, '')}/chat/completions`;
+// `localhost` can resolve to ::1 first while a local server (Ollama) listens on 127.0.0.1 only
+const endpointOf = (base) => `${String(base).trim().replace(/\/+$/, '').replace(/^(https?:\/\/)localhost(?=[:/]|$)/i, '$1127.0.0.1')}/chat/completions`;
 const validBase = (base) => { try { return ['http:', 'https:'].includes(new URL(String(base).trim()).protocol); } catch { return false; } };
 
 async function post({ baseUrl, key, model }, messages, fetch) {
   let res;
   try {
     res = await fetch(endpointOf(baseUrl), {
-      method: 'POST', signal: AbortSignal.timeout(90_000),
+      method: 'POST', signal: AbortSignal.timeout(180_000), // a local model can take a minute to load on the first question
       headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) },
       body: JSON.stringify({ model, messages, tools: [TOOL], tool_choice: 'auto', temperature: 0.4 }),
     });
-  } catch { return { error: 'network' }; }
+  } catch (e) { return { error: e?.name === 'TimeoutError' ? 'timeout' : 'network' }; }
   if (res.status === 401 || res.status === 403) return { error: 'bad_key' };
   if (res.status === 429) return { error: 'quota' };
-  if (!res.ok) return { error: 'http' };
+  if (res.status === 404) return { error: 'model' }; // Ollama: model not pulled / name wrong
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    return { error: /tools?/i.test(body) && /support/i.test(body) ? 'no_tools' : 'http' };
+  }
   let data;
   try { data = await res.json(); } catch { return { error: 'bad_answer' }; }
   const message = data?.choices?.[0]?.message;
