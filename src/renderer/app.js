@@ -1778,14 +1778,8 @@
 
   $('scan').addEventListener('click', async () => {
     const r = await runScan();
-    if (r) { setStatus(t('scan_done', { n: r.scanned, added: r.added })); announceArrived(); }
+    if (r) setStatus(t('scan_done', { n: r.scanned, added: r.added }));
   });
-  // a requested film that is in the archive now: the shop is told once per run, and the details are in Reports → Requests
-  async function announceArrived() {
-    const n = (await api.getArrived()).length;
-    if (n) setStatus(t('req_arrived_status', { n }));
-  }
-
   // ---- drag and drop: folders become single archive folders, a video brings its own folder ----
 
   let dragDepth = 0;
@@ -2422,25 +2416,6 @@
     input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); pay(); } });
     return h('span', { class: 'field-row' }, input, h('button', { type: 'button', class: 'btn', onclick: pay }, t('order_pay')), msg);
   }
-  // requested films that are in the archive now: who to tell, with a ready message to copy. Telling someone removes them from the list.
-  async function arrivedSection(repaint) {
-    const rows = await api.getArrived();
-    if (!rows.length) return [];
-    const shop = (await api.getSettings()).shopName;
-    const copy = async (text, btn) => {
-      try { await navigator.clipboard.writeText(text); btn.textContent = t('req_copied'); } catch { btn.textContent = t('req_copy_failed'); }
-    };
-    return [h('h3', {}, t('req_arrived_title', { n: rows.length })), h('ul', { class: 'plain orders' }, rows.map((r) => h('li', { class: 'order' },
-      h('div', { class: 'order-head' }, h('strong', { dir: 'auto' }, r.name), ...r.matches.map((m) => h('button', { type: 'button', class: 'member', onclick: () => { $('rep-dlg').close(); openMember(m.key); } }, m.title))),
-      ...r.askers.map((a) => {
-        const text = t('req_msg', { name: a.name || '', title: r.matches[0].title, shop: shop || '' }).replace(/\s+/g, ' ').trim();
-        const btn = h('button', { type: 'button', class: 'btn' }, t('req_copy_msg'));
-        btn.addEventListener('click', () => copy(text, btn));
-        return h('div', { class: 'row' }, h('span', { dir: 'auto' }, [a.name, a.phone].filter(Boolean).join(' · ')), btn,
-          h('button', { type: 'button', class: 'btn', onclick: async () => { await api.removeAsker(a.id); repaint(); renderReports(); } }, t('req_told')));
-      }),
-      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: async () => { await api.removeRequest(r.id); renderReports(); } }, t('req_done'))))))];
-  }
   const monthOf = (key) => new Intl.DateTimeFormat(state.lang === 'fa' ? 'fa-IR-u-ca-persian' : 'en-GB', { year: 'numeric', month: 'long' }).format(new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 15));
   const dayOf = (key) => dateOf(new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10)), 12));
   let salesDays = 30;
@@ -2523,37 +2498,6 @@
       filter.addEventListener('input', paint);
       await paint();
       body.replaceChildren(filter, printForm, list);
-    },
-    // films customers asked for that the archive lacks; asking again counts up
-    async requests(body) {
-      const input = h('input', { type: 'text', maxlength: '100', dir: 'auto', autocomplete: 'off', placeholder: t('req_ph'), 'aria-label': t('req_ph') });
-      const note = h('p', { class: 'help', role: 'status' });
-      const list = h('ul', { class: 'plain orders' });
-      const paint = async () => {
-        const rows = await api.getRequests();
-        list.replaceChildren(...(rows.length ? rows.map((r) => h('li', { class: 'order' },
-          h('div', { class: 'order-head' }, h('strong', { dir: 'auto' }, r.name), h('span', { class: 'price' }, t('req_count', { n: r.count })),
-            h('span', { class: 'help' }, dateOf(r.last))),
-          r.askers.length ? h('p', { class: 'help', dir: 'auto' }, r.askers.map((a) => [a.name, a.phone].filter(Boolean).join(' ')).join(' · ')) : null,
-          h('div', { class: 'row' },
-            h('button', { type: 'button', class: 'btn', onclick: async () => { await add(r.name); } }, t('req_plus')),
-            h('button', { type: 'button', class: 'btn', onclick: async () => { await api.removeRequest(r.id); paint(); } }, t('req_delete')))))
-          : [h('li', { class: 'help' }, t('req_empty'))]));
-      };
-      const add = async (name) => {
-        const r = await api.addRequest(name);
-        note.replaceChildren();
-        if (!r.ok) { note.textContent = t(`req_err_${r.error}`); return; }
-        if (r.inArchive.length) {
-          note.append(`${t('req_in_archive')} `, ...r.inArchive.map((x) => h('button', { type: 'button', class: 'member', onclick: () => { $('rep-dlg').close(); openMember(x.key); } }, x.title)));
-        }
-        input.value = '';
-        await paint();
-      };
-      input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); add(input.value); } });
-      await paint();
-      body.replaceChildren(...(await arrivedSection(paint)), h('p', { class: 'help' }, t('req_help')),
-        h('div', { class: 'field-row' }, input, h('button', { type: 'button', class: 'btn primary', onclick: () => add(input.value) }, t('req_add'))), note, list);
     },
   });
   let repTab = 'gaps';
@@ -2768,7 +2712,6 @@
     setInterval(() => pollCalendar(false), 20000);
     await pollWishes();
     setInterval(pollWishes, 15000);
-    setTimeout(announceArrived, 6000);
     // a few seconds after launch, so the first screen is not competing with it
     if (state.lang === 'fa' && s.autoTranslate !== false) setTimeout(() => backgroundTranslate(false), 4000);
   })();

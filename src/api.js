@@ -697,23 +697,10 @@ function createApi({
       const r = await seasonsOf(k, false);
       return r.ok && r.seasons.length && findPublicTitle(k) ? r.seasons : null;
     },
-    // a film that is already in the archive is not demand: only a missing one is counted in the request list
-    ask: (name, who) => {
-      const found = inArchiveNamed(name, publicTitles());
-      if (found.length) return { ok: true, inArchive: found.map((f) => f.title) };
-      return orders.addRequest(db, name, now(), who) ? { ok: true, inArchive: [] } : { ok: false };
-    },
     clock,
   });
   let catalogUrl = null;
   let catalogPortNow = 0;
-
-  // already here: the same name as a title or other name, or inside a folder name
-  function inArchiveNamed(name, entries = search.query({}).entries) {
-    const key = orders.nameKey(name);
-    return entries.filter((e) => e.kind !== 'collection' && ([e.title, ...e.aliases].some((n) => orders.nameKey(n) === key)
-      || (key.length >= 4 && e.locations.some((l) => orders.nameKey(l.folderName).includes(key))))).map((e) => ({ key: e.key, title: e.title }));
-  }
 
   // the internet part of the catalog info: the tunnel's state and, when it is on, its address with a QR
   async function internetInfo() {
@@ -1066,32 +1053,6 @@ function createApi({
     async ejectDrive(root) {
       const hit = (await listRemovable()).find((d) => d.root.toLowerCase() === String(root).toLowerCase());
       return hit ? eject(hit.root) : { ok: false, error: 'not_removable' };
-    },
-    async addRequest(name, who = {}) {
-      if (String(name ?? '').trim().length > 100) return { ok: false, error: 'too_long' };
-      const r = orders.addRequest(db, name, now(), who);
-      if (!r) return { ok: false, error: 'empty' };
-      return { ok: true, ...r, inArchive: inArchiveNamed(r.name) };
-    },
-    async getRequests() {
-      return orders.listRequests(db);
-    },
-    async removeRequest(id) {
-      orders.removeRequest(db, id);
-      return { ok: true };
-    },
-    async removeAsker(id) {
-      orders.removeAsker(db, id);
-      return { ok: true };
-    },
-    // requested films that are in the archive now, with the people who asked and are still to be told
-    async getArrived() {
-      const out = [];
-      for (const r of orders.listRequests(db)) {
-        const matches = inArchiveNamed(r.name);
-        if (matches.length) out.push({ ...r, matches });
-      }
-      return out;
     },
     // the owner ticks a guessed match: it becomes verified and is pinned, so no later rescan or queue run touches it
     async confirmGuess(key) {

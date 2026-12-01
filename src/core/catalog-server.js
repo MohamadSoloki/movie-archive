@@ -4,7 +4,7 @@ const { pageHtml } = require('./catalog-page.js');
 
 const MAX_BODY = 16 * 1024;
 const MAX_ITEMS = 200;
-const RATE = { windowMs: 10 * 60 * 1000, wish: 5, ask: 20 };
+const RATE = { windowMs: 10 * 60 * 1000, wish: 5 };
 // phone numbers are digits only; Persian and Arabic digits become Latin
 const cleanPhone = (v) => String(v ?? '').replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 1776).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 1632).replace(/[^0-9]/g, '').slice(0, 30);
 const clean = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -13,7 +13,7 @@ const clean = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, m
  * The phone catalog: a small read-only web server for the shop's local network. Customers browse the film list on their
  * phone and send back the list they want. No file path, drive or folder name ever leaves it; sent lists only reach `submit`.
  */
-function createCatalogServer({ films, posterFile, known, submit, unchangedReceipt = () => null, checkWishCode = () => null, ask, info = () => ({ prices: {}, shop: '' }), seasons = () => null, detail = () => null, font = () => null, viaTunnel = () => false, clock = Date.now }) {
+function createCatalogServer({ films, posterFile, known, submit, unchangedReceipt = () => null, checkWishCode = () => null, info = () => ({ prices: {}, shop: '' }), seasons = () => null, detail = () => null, font = () => null, viaTunnel = () => false, clock = Date.now }) {
   let server = null;
   const sent = new Map(); // address -> times of its recent lists
 
@@ -26,7 +26,7 @@ function createCatalogServer({ films, posterFile, known, submit, unchangedReceip
     return real || peer;
   };
 
-  // `what` is 'wish' or 'ask': each has its own allowance per address
+  // `what` names the allowance (per address)
   const limited = (ip, what) => {
     const now = clock();
     const id = `${what}:${ip}`;
@@ -106,29 +106,15 @@ function createCatalogServer({ films, posterFile, known, submit, unchangedReceip
     });
   }
 
-  // a film the archive lacks: the answer lists what the archive already has under that name
-  function onAsk(req, res) {
-    readBody(req, res, (text) => {
-      let b;
-      try { b = JSON.parse(text); } catch { json(res, 400, { ok: false, error: 'bad_json' }); return; }
-      const name = clean(b?.name, 101);
-      if (!name || name.length > 100) { json(res, 400, { ok: false, error: 'bad_name' }); return; }
-      if (limited(addressOf(req), 'ask')) { json(res, 429, { ok: false, error: 'slow_down' }); return; }
-      const r = ask(name, { customer: clean(b?.customer, 80), phone: cleanPhone(b?.phone) });
-      if (!r?.ok) json(res, 400, { ok: false, error: 'bad_name' });
-      else json(res, 200, { ok: true, inArchive: r.inArchive });
-    });
-  }
-
   function handle(req, res) {
     const url = new URL(req.url, 'http://x');
     const path = url.pathname;
-    const routes = ['/', '/api/films', '/api/info', '/api/seasons', '/api/detail', '/api/wish', '/api/ask', '/font.woff2'];
+    const routes = ['/', '/api/films', '/api/info', '/api/seasons', '/api/detail', '/api/wish', '/font.woff2'];
     const poster = path.startsWith('/poster/');
     if (!routes.includes(path) && !poster) { json(res, 404, { ok: false }); return; }
-    if (path === '/api/wish' || path === '/api/ask') {
+    if (path === '/api/wish') {
       if (req.method !== 'POST') { json(res, 405, { ok: false }); return; }
-      (path === '/api/wish' ? onWish : onAsk)(req, res);
+      onWish(req, res);
       return;
     }
     if (req.method !== 'GET') { json(res, 405, { ok: false }); return; }

@@ -20,9 +20,7 @@ const TEXT = {
     fail: 'ارسال نشد. بعداً دوباره امتحان کن.', slow: 'چند بار پشت هم فرستادی. چند دقیقه بعد دوباره امتحان کن.',
     full: 'الان لیست جدید قبول نمی‌کنیم. به مغازه بگو.', none: 'چیزی پیدا نشد.', more: 'نمایش بیشتر', loadFail: 'کاتالوگ باز نشد. دوباره امتحان کن.', retry: 'تلاش دوباره',
     sortNew: 'جدیدترین', sortName: 'الفبا', sortRating: 'امتیاز', sort: 'مرتب‌سازی', seasons: 'فصل', stars: 'امتیاز',
-    askTitle: 'پیدا نکردی؟', askText: 'اسم فیلم رو بنویس تا برات تهیه کنیم.', askGo: 'درخواست', askThanks: 'ثبت شد. اگه تهیه کردیم بهت خبر می‌دیم.',
-    askHave: 'این فیلم توی آرشیو هست:', askName: 'اسم شما (برای خبر دادن، اختیاری)', askPhone: 'شماره تماس (اختیاری)', empty: 'کاتالوگ هنوز خالیه.',
-    askThisTitle: 'درخواست این عنوان', askFilm: 'درخواست فیلم',
+    empty: 'کاتالوگ هنوز خالیه.',
     tariff: 'تعرفه', perMovie: 'هر فیلم', perSeason: 'هر فصل سریال', perEpisode: 'هر قسمت', currency: 'تومان', total: 'مبلغ کل',
     related: 'عنوان‌های مرتبط', similar: 'پیشنهادهای مشابه', back: 'برگشت', home: 'صفحهٔ اصلی', seasonN: 'فصل', epWord: 'قسمت',
     episodesHint: 'شمارهٔ قسمت‌ها، مثلاً 1-5 یا 2 5 7', wholeSeason: 'همهٔ قسمت‌های موجود', invalidEpisodes: 'شمارهٔ قسمت‌های موجود را وارد کن.',
@@ -245,12 +243,8 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
 .wide { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 1.2rem 0; display: grid; gap: 0.6rem; justify-items: center; }
 .skip-link { position: fixed; z-index: 4; inset: .5rem .5rem auto auto; transform: translateY(-150%); background: var(--card); color: var(--accent); padding: .5rem 1rem; border-radius: .5rem; }
 .skip-link:focus { transform: none; }
-#askSlot { padding-inline: var(--gutter); }
 .undo-clear { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .undo-clear p { margin: 0; }
-.wide .ask { width: 100%; max-width: 420px; text-align: start; display: grid; gap: 0.5rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0.9rem; color: var(--ink); }
-.wide .ask p { margin: 0; }
-.wide .ask button { min-height: 44px; border: 1px solid var(--accent); background: transparent; color: var(--accent); border-radius: 10px; font: inherit; }
 </style>
 </head>
 <body>
@@ -272,7 +266,6 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
 </section>
 <main id="grid" tabindex="-1"></main>
 <div id="catalogMore" class="wide" hidden><button id="loadMore" type="button" class="chip">${x.more}</button></div>
-<div id="askSlot" class="wide" hidden></div>
 <main id="detailView" hidden>
   <div class="detail-toolbar">
     <div class="detail-nav"><button id="detailBack" type="button" class="chip">${x.back}</button><a id="detailHome" class="chip" href="/">${x.home}</a></div>
@@ -469,28 +462,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     });
     return list.sort(function (a, b) { return SORTS[$('sort').value](a, b) || (a.f || a.t).localeCompare(b.f || b.t, 'fa'); });
   }
-  var askTitleEdited = false, displayedFilms = [];
-  function askBox() {
-    var input = el('input', { id: 'askTitleInput', maxlength: '100', 'aria-label': T.askText, placeholder: T.askText });
-    input.addEventListener('input', function () { askTitleEdited = true; });
-    var who = el('input', { id: 'askCustomerInput', maxlength: '80', 'aria-label': T.askName, placeholder: T.askName });
-    var tel = el('input', { maxlength: '30', type: 'tel', inputmode: 'numeric', dir: 'ltr', 'aria-label': T.askPhone, placeholder: T.askPhone });
-    var out = el('p', { 'class': 'msg', role: 'status' });
-    var go = el('button', { type: 'button' }, [T.askGo]);
-    go.onclick = function () {
-      if (!input.value.trim()) return;
-      go.disabled = true;
-      fetch('/api/ask', { method: 'POST', body: JSON.stringify({ name: input.value, customer: who.value, phone: tel.value }) }).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(function (a) {
-        out.className = 'msg' + (a[0] === 200 ? '' : ' bad');
-        if (a[0] === 200) out.textContent = a[1].inArchive.length ? T.askHave + ' ' + latinDigits(a[1].inArchive.join('، ')) : T.askThanks;
-        else out.textContent = a[0] === 429 ? T.slow : T.fail;
-        go.disabled = false;
-      }, function () { out.className = 'msg bad'; out.textContent = T.fail; go.disabled = false; });
-    };
-    digitField(tel);
-    return el('div', { 'class': 'ask' }, [el('b', {}, [T.askTitle]), el('p', {}, [T.askText]), input, who, tel, go, out]);
-  }
-  $('askSlot').append(askBox());
+  var displayedFilms = [];
   function render(start = 0, list = visible()) {
     var grid = $('grid');
     displayedFilms = list;
@@ -526,16 +498,9 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
       grid.append(card);
     });
     if (!list.length) {
-      var hasQuery = !!$('q').value.trim();
-      var requestTitle = el('button', { id: 'askFromEmpty', type: 'button', class: 'chip' }, [hasQuery ? T.askThisTitle : T.askFilm]);
-      requestTitle.onclick = function () { $('askTitleInput').focus(); };
-      grid.append(el('div', { class: 'wide' }, [
-        el('span', { role: 'status' }, [films.length ? T.none : T.empty]), requestTitle,
-      ]));
+      grid.append(el('div', { class: 'wide' }, [el('span', { role: 'status' }, [films.length ? T.none : T.empty])]));
     }
     $('catalogMore').hidden = !$('detailView').hidden || list.length <= shown;
-    $('askSlot').hidden = !$('detailView').hidden || !catalogReady;
-    if (!askTitleEdited) $('askTitleInput').value = $('q').value.trim();
     updateBar();
   }
   $('loadMore').onclick = function () {
@@ -638,7 +603,6 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     var animateEntry = animate && activeDetail && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     ['catalogHead', 'catalogFilters', 'grid', 'bar', 'skipToCatalog'].forEach(function (id) { $(id).hidden = detail; });
     $('catalogMore').hidden = detail || displayedFilms.length <= shown;
-    $('askSlot').hidden = detail || !catalogReady;
     $('detailView').hidden = !detail;
     $('detailBar').hidden = !activeDetail;
     if (activeDetail) renderTitle(activeDetail, { animateSections: animateEntry });
