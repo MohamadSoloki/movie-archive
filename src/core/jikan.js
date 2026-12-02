@@ -33,15 +33,15 @@ function createJikan({ fetch = globalThis.fetch, sleep = defaultSleep, minGap = 
     try {
       res = await fetch(url);
     } catch (e) {
-      throw new ProviderError('network', e.message);
+      throw new ProviderError('network', `Jikan: ${e.cause?.code || e.message}`);
     }
     if (res.status === 429) {
-      if (retry >= 3) throw new ProviderError('network', 'Jikan rate limit');
+      if (retry >= 3) throw new ProviderError('network', 'Jikan: rate limit');
       await sleep(1000 * (retry + 1));
       return get(url, retry + 1);
     }
     if (res.status === 404) return { data: null };
-    if (!res.ok) throw new ProviderError('network', `HTTP ${res.status}`);
+    if (!res.ok) throw new ProviderError('network', `Jikan: HTTP ${res.status}`);
     return res.json();
   }
 

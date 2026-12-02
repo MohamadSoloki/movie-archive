@@ -115,7 +115,7 @@ async function runEpisodes(db, deps) {
       fetched += 1;
     });
   } catch (e) {
-    if (STOPS.has(e.kind)) return { fetched, stoppedBy: e.kind };
+    if (STOPS.has(e.kind)) return { fetched, stoppedBy: e.kind, detail: e.message };
     throw e;
   }
   return { fetched, stoppedBy: null };

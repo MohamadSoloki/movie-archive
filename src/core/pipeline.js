@@ -53,7 +53,7 @@ async function resolveLocation(db, id, deps) {
         return 'matched';
       }
     } catch (e) {
-      if (STOPS.has(e.kind)) return e.kind; // stays pending, retried on the next run
+      if (STOPS.has(e.kind)) { if (deps.stopInfo) deps.stopInfo.detail ??= e.message; return e.kind; } // stays pending, retried on the next run
       if (e.kind !== 'not_found') throw e;
     }
   }
@@ -88,7 +88,7 @@ async function resolveLocation(db, id, deps) {
     setStatus('matched', upsertTitle(db, info, poster));
     return 'matched';
   } catch (e) {
-    if (STOPS.has(e.kind)) return e.kind; // stays pending, retried on the next run
+    if (STOPS.has(e.kind)) { if (deps.stopInfo) deps.stopInfo.detail ??= e.message; return e.kind; } // stays pending, retried on the next run
     throw e;
   }
 }
@@ -98,6 +98,7 @@ async function runQueue(db, deps, onProgress) {
   const ids = db.prepare("SELECT id FROM locations WHERE status = 'pending' AND missing = 0 ORDER BY id").all().map((r) => r.id);
   let processed = 0;
   let stoppedBy = null;
+  const stopInfo = {}; // why the queue stopped (the provider's own error text), shown to the owner
   // two folders of one film running together would ask twice: the second waits for the first, then finds it as a twin
   const inflight = new Map();
   const keyOf = (id) => {
@@ -108,7 +109,7 @@ async function runQueue(db, deps, onProgress) {
     const key = keyOf(id);
     const prior = inflight.get(key);
     if (prior) await prior.catch(() => {});
-    const p = resolveLocation(db, id, deps);
+    const p = resolveLocation(db, id, { ...deps, stopInfo });
     inflight.set(key, p);
     try {
       return await p;
@@ -124,7 +125,7 @@ async function runQueue(db, deps, onProgress) {
     return undefined;
   });
   const eps = stoppedBy ? { fetched: 0, stoppedBy } : await runEpisodes(db, deps);
-  return { processed, remaining: ids.length - processed, stoppedBy: stoppedBy ?? eps.stoppedBy, episodes: eps.fetched };
+  return { processed, remaining: ids.length - processed, stoppedBy: stoppedBy ?? eps.stoppedBy, episodes: eps.fetched, detail: stopInfo.detail ?? eps.detail };
 }
 
 module.exports = { resolveLocation, runQueue };

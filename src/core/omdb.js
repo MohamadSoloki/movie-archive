@@ -29,12 +29,12 @@ function createOmdb({ apiKey, fetch = globalThis.fetch }) {
     try {
       res = await fetch(url);
     } catch (e) {
-      throw new ProviderError('network', e.message);
+      throw new ProviderError('network', `OMDb: ${e.cause?.code || e.message}`);
     }
     // OMDb reports errors as JSON, sometimes with HTTP 401, so read the body before judging the status
     const body = await res.json().catch(() => null);
     if (body && body.Response === 'False') throw errorFor(body.Error);
-    if (!res.ok || !body) throw new ProviderError('network', `HTTP ${res.status}`);
+    if (!res.ok || !body) throw new ProviderError('network', `OMDb: HTTP ${res.status}`);
     return body;
   }
 

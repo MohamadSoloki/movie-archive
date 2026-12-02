@@ -35,6 +35,7 @@ Plans: `docs/superpowers/plans/2026-11-17-movie-archive.md`, `docs/superpowers/p
 - A title with several folders or drives is one entry with many locations.
 - OMDb answers HTTP 200 with `Response:"False"`; map errors to `ProviderError.kind` (`not_found`, `quota`, `bad_key`, `network`).
   `quota` and `network` stop the queue and leave the location `pending`.
+  A `network` error's message names the provider and the real cause (`OMDb: ENOTFOUND`, `OMDb: HTTP 522`, `Jikan: ...`; `e.cause.code` of a failed fetch); `runQueue` returns it as `detail` and the status line shows it after «اینترنت قطع شد», so an OMDb outage or a filter can be told from a dead connection. Jikan needs no key and is only the fallback after OMDb says `not_found`; its own failures are swallowed (`animeOrNull`), so only OMDb stops the queue.
 - Scan classification (`scanner.js`): ignored name → skip; season token (`S01`, `Season 1`, `فصل 1`, not followed by a letter or digit)
   → one location, never opened, series name = text before the token or the parent folder; has a season child, is in `collections`,
   or has subfolders with no video and no year in its name → opened, not a location; otherwise one title (even if empty). Max depth 8,

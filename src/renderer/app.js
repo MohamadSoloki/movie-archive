@@ -1950,7 +1950,7 @@
     try {
       const r = await api.startQueue();
       if (r.stoppedBy === 'quota') setStatus(t('stop_quota'));
-      else if (r.stoppedBy === 'network') setStatus(t('stop_network'));
+      else if (r.stoppedBy === 'network') setStatus(r.detail ? `${t('stop_network')} (${r.detail})` : t('stop_network'));
       else if (r.stoppedBy === 'bad_key') setStatus(t('err_bad_key'));
       else setStatus(t('fetch_done'));
       await refresh(true);
