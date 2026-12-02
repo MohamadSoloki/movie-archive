@@ -1,7 +1,7 @@
 'use strict';
 const Fuse = require('fuse.js');
 const { normalizeFa } = require('./persian.js');
-const { listEntries, compareTitles: byName } = require('./library.js');
+const { listEntries, folderReviews, compareTitles: byName } = require('./library.js');
 
 const num = (v) => { const n = parseFloat(v); return Number.isNaN(n) ? null : n; };
 // numbers descending, entries without a number last
@@ -112,6 +112,11 @@ function createSearch(db) {
     find(key) {
       if (!all) build();
       return byKey.get(key) ?? null;
+    },
+    // folders of several titles that still wait for the owner (a guess or a problem inside)
+    reviews() {
+      if (!all) build();
+      return folderReviews(all);
     },
     invalidate() { all = null; byKey = null; fuse = null; },
   };

@@ -1,35 +1,39 @@
 'use strict';
-const { extractImdbId } = require('./link.js');
+const { parseLink } = require('./link.js');
 const { upsertTitle } = require('./titles.js');
 const { searchCached, forgetSeasons } = require('./cache.js');
 
-// target: { titleId } or { locationId }. A location that already has a title fixes that whole title.
+// target: { titleId }, { locationId } or { locationIds } (the season folders of one series that has no title yet).
+// A location that already has a title fixes that whole title. link: an IMDb link or id (OMDb), or a MyAnimeList anime link (Jikan).
 async function applyFix(db, target, link, deps) {
-  const imdbId = extractImdbId(link);
-  if (!imdbId) return { ok: false, error: 'invalid_link' };
+  const parsed = parseLink(link);
+  if (!parsed) return { ok: false, error: 'invalid_link' };
+  const col = parsed.malId ? 'mal_id' : 'imdb_id';
+  const extId = parsed.malId ?? parsed.imdbId;
 
   let info;
   try {
-    info = await deps.omdb.byId(imdbId);
+    info = parsed.malId ? await deps.jikan.byId(parsed.malId) : await deps.omdb.byId(parsed.imdbId);
   } catch (e) {
     if (e.kind) return { ok: false, error: e.kind };
     throw e;
   }
-  const poster = await deps.savePoster(info.posterUrl, imdbId);
+  const poster = await deps.savePoster(info.posterUrl, parsed.malId ? `mal${parsed.malId}` : parsed.imdbId);
 
-  const loc = target.locationId != null ? db.prepare('SELECT title_id FROM locations WHERE id = ?').get(target.locationId) : null;
+  const first = target.locationId ?? target.locationIds?.[0] ?? null;
+  const loc = first != null ? db.prepare('SELECT title_id FROM locations WHERE id = ?').get(first) : null;
   const oldTitleId = target.titleId ?? loc?.title_id ?? null;
   const locIds = oldTitleId != null
     ? db.prepare('SELECT id FROM locations WHERE title_id = ?').all(oldTitleId).map((r) => r.id)
-    : [target.locationId];
+    : (target.locationIds ?? [target.locationId]);
 
   db.exec('BEGIN');
   try {
-    const taken = db.prepare('SELECT id FROM titles WHERE imdb_id = ?').get(imdbId);
+    const taken = db.prepare(`SELECT id FROM titles WHERE ${col} = ?`).get(extId);
     if (!taken && oldTitleId != null) {
       // re-point the existing row at the new id; upsertTitle below then refreshes its fields
       // poster_file is cleared too: the old file belongs to a different movie
-      db.prepare('UPDATE titles SET imdb_id = ?, mal_id = NULL, poster_file = NULL, total_seasons = NULL WHERE id = ?').run(imdbId, oldTitleId);
+      db.prepare(`UPDATE titles SET ${col} = ?, ${parsed.malId ? 'imdb_id' : 'mal_id'} = NULL, poster_file = NULL, total_seasons = NULL WHERE id = ?`).run(extId, oldTitleId);
       db.prepare('DELETE FROM episodes WHERE title_id = ?').run(oldTitleId);
       forgetSeasons(db, oldTitleId);
     }

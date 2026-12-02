@@ -111,8 +111,8 @@ function attentionOf(e) {
   return e.guessed ? 'guess' : 'ok';
 }
 
-// A folder that groups two or more titles (Batman Trilogy/...) is shown as one more entry that lists them.
-function collectionEntries(entries) {
+// The folders that group two or more titles (Batman Trilogy/...), each with its member entries.
+function collectionGroups(entries) {
   const groups = new Map();
   for (const e of entries) {
     for (const l of e.locations) {
@@ -124,7 +124,15 @@ function collectionEntries(entries) {
       g.locs.push(l);
     }
   }
-  return [...groups.values()].filter((g) => g.members.size >= 2).map(({ l, members, locs }) => {
+  return [...groups.values()].filter((g) => g.members.size >= 2);
+}
+
+// A group is a collection only once every member is verified (matched, not a guess, folder fine); until then it is a pending folder (folderReviews).
+const verified = (g) => [...g.members.values()].every((m) => m.attention === 'ok');
+
+// Each verified group is shown as one more entry that lists its titles.
+function collectionEntries(entries) {
+  return collectionGroups(entries).filter(verified).map(({ l, members, locs }) => {
     const list = [...members.values()].sort(compareTitles);
     // the tags every film of the pack has, so tagging the pack and filtering by that tag both work
     const shared = list[0].userTags.filter((g) => list.every((m) => m.userTags.some((x) => x.toLowerCase() === g.toLowerCase())));
@@ -139,6 +147,38 @@ function collectionEntries(entries) {
       members: list.map((m) => ({ key: m.key, title: m.title, year: m.year, posterFile: m.posterFile, status: m.status, kind: m.kind })),
     };
   });
+}
+
+// Folders that wait for the owner: a group with a member that is a guess or a problem. `entries` = every entry (listEntries output).
+// The season folders of one series that has no title yet are one row (they are fixed together by one link).
+function folderReviews(entries) {
+  const dirOf = (rel) => rel.slice(0, Math.max(0, rel.lastIndexOf('/')));
+  return collectionGroups(entries.filter((e) => e.kind !== 'collection')).filter((g) => !verified(g)).map(({ l, members }) => {
+    const rows = [];
+    const bySeries = new Map();
+    for (const m of members.values()) {
+      const loc = m.locations[0];
+      const orphanSeason = m.titleId == null && m.locations.length === 1 && loc.season != null;
+      const row = {
+        key: m.key, title: m.title, year: m.year, kind: m.kind, section: m.section, status: m.status, attention: m.attention,
+        reason: reasonOf(m), posterFile: m.posterFile, titleId: m.titleId, locationIds: m.locations.map((x) => x.id),
+        folderName: loc.folderName, seasons: m.titleId == null ? 0 : m.locations.filter((x) => x.season != null).length,
+      };
+      if (orphanSeason) {
+        const sk = `${loc.driveSerial}|${dirOf(loc.relPath)}`;
+        const hit = bySeries.get(sk);
+        if (hit) { hit.locationIds.push(loc.id); hit.seasons += 1; continue; }
+        row.seasons = 1;
+        bySeries.set(sk, row);
+      }
+      rows.push(row);
+    }
+    rows.sort((a, b) => collator.compare(a.title, b.title));
+    return {
+      key: `c:${l.driveSerial}|${l.collection}`, title: l.collection.split('/').pop(), relPath: l.collection, driveSerial: l.driveSerial,
+      online: l.online, rows, ok: rows.filter((r) => r.attention === 'ok').length, total: rows.length,
+    };
+  }).sort((a, b) => collator.compare(a.title, b.title));
 }
 
 // Why an entry shows a dot, as the key of its badge text; same order the detail view lists its flags.
@@ -169,4 +209,4 @@ function lightOf(e) {
   };
 }
 
-module.exports = { listEntries, reasonOf, lightOf, compareTitles, badgesOf };
+module.exports = { listEntries, folderReviews, reasonOf, lightOf, compareTitles, badgesOf };

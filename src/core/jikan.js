@@ -55,6 +55,12 @@ function createJikan({ fetch = globalThis.fetch, sleep = defaultSleep, minGap = 
       const hit = (year && same.find((a) => String(a.year) === String(year))) || same[0];
       return hit ? toInfo(hit) : null;
     },
+    // one anime by its MyAnimeList id (a link the owner pasted); not_found when MyAnimeList has no such id
+    async byId(malId) {
+      const body = await get(`${BASE}/${malId}`);
+      if (!body.data) throw new ProviderError('not_found', 'Jikan: no such anime');
+      return toInfo(body.data);
+    },
     // Anime that MyAnimeList users recommend after this one, the most voted first
     async recommendations(malId, limit = 12) {
       const body = await get(`${BASE}/${malId}/recommendations`);

@@ -41,6 +41,7 @@ const { readSeriesFolder, countEpisodes, videosUnder } = require('./core/series-
 const seasonCounts = require('./core/seasoncounts.js');
 const { askGuide, LIMIT: GUIDE_LIMIT } = require('./core/guide.js');
 const chats = require('./core/chats.js');
+const { extractMalId } = require('./core/link.js');
 const { ProviderError } = require('./core/errors.js');
 // IPv4 addresses of this computer, best first: what a phone on the same Wi-Fi is most likely to reach.
 // Link-local (169.254.x) is dropped; VPN / virtual adapters (Hyper-V, WSL, VirtualBox, Docker, Tailscale...) go last.
@@ -144,7 +145,7 @@ function createApi({
   }
 
   async function fixLocation(target, link) {
-    if (!key()) return { ok: false, error: 'bad_key' };
+    if (!key() && !extractMalId(link)) return { ok: false, error: 'bad_key' }; // a MyAnimeList link needs no OMDb key
     const r = await fix.applyFix(db, target, link, deps());
     search.invalidate();
     return r;
@@ -1079,6 +1080,8 @@ function createApi({
       const hit = (await listRemovable()).find((d) => d.root.toLowerCase() === String(root).toLowerCase());
       return hit ? eject(hit.root) : { ok: false, error: 'not_removable' };
     },
+    // pending folders for the review dialog: each with its rows (members) and how many are verified
+    async getFolderReviews() { return search.reviews(); },
     // the owner ticks a guessed match: it becomes verified and is pinned, so no later rescan or queue run touches it
     async confirmGuess(key) {
       const e = search.find(key);

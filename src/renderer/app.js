@@ -411,6 +411,74 @@
     $('guide-input').focus();
   });
 
+  // ---- folder review: a folder that holds several titles waits here until every title is verified, then it becomes a collection ----
+  let groups = []; // [{key, title, rows:[{key,title,year,kind,section,attention,reason,posterFile,titleId,locationIds,folderName,seasons}], ok, total}]
+  const rowKind = (r) => (r.section === 'anime' ? t('tab_anime') : r.section === 'animation' ? t('tab_animation') : r.kind === 'series' ? t('tab_series') : t('tab_movie'));
+  async function loadGroups() {
+    const before = new Set(groups.map((g) => g.key));
+    groups = await api.getFolderReviews();
+    const now = new Set(groups.map((g) => g.key));
+    $('grp-badge').hidden = !groups.length;
+    $('grp-badge').textContent = String(groups.length);
+    $('grp-btn').title = groups.length ? t('grp_badge_title', { n: groups.length }) : '';
+    // a folder that left the list became a collection (when it only vanished, e.g. its films were removed, there is no card)
+    const gone = [...before].filter((k) => !now.has(k));
+    const done = [];
+    for (const k of gone) if (await api.getEntry(k)) done.push(k);
+    if (done.length) setStatus(t('grp_created', { name: done.map((k) => k.split('|').pop().split('/').pop()).join('، ') }));
+    if ($('grp-dlg').open) paintGroups();
+  }
+  function groupRow(g, r) {
+    const msg = h('p', { class: 'msg', role: 'alert' });
+    const target = r.titleId != null ? { titleId: r.titleId } : { locationIds: r.locationIds };
+    const kids = [];
+    if (r.attention === 'guess') {
+      kids.push(h('button', {
+        type: 'button', class: 'btn primary',
+        onclick: async () => { await api.confirmGuess(r.key); await refresh(true); },
+      }, icon('check'), t('grp_confirm')));
+    }
+    if (r.attention !== 'ok' && r.reason !== 'missing' && r.reason !== 'empty') {
+      const input = h('input', { type: 'text', class: 'fix-input', dir: 'ltr', placeholder: t('fix_placeholder'), 'aria-label': t('grp_link_for', { title: r.title }) });
+      kids.push(h('form', {
+        class: 'grp-link',
+        onsubmit: async (ev) => {
+          ev.preventDefault();
+          if (!input.value.trim()) return;
+          const x = await api.applyFix(target, input.value);
+          if (!x.ok) { msg.textContent = errText(x.error); return; }
+          await refresh(true);
+        },
+      }, input, h('button', { type: 'submit', class: 'btn' }, t('fix_apply'))));
+    }
+    const chipState = r.attention === 'ok' ? h('span', { class: 'grp-state ok' }, icon('check'), t('grp_verified'))
+      : h('span', { class: `grp-state ${r.attention === 'guess' ? 'guess' : 'bad'}` }, t(`badge_${r.reason || 'review'}`));
+    return h('li', { class: 'grp-row' },
+      r.posterFile ? h('img', { class: 'grp-poster', src: posterUrl(r.posterFile), alt: '', loading: 'lazy' }) : h('span', { class: 'grp-poster none' }),
+      h('div', { class: 'grp-main' },
+        h('div', { class: 'grp-title' }, h('strong', { dir: 'auto' }, r.title), r.year ? h('span', { class: 'year' }, ` ${r.year}`) : null, h('span', { class: 'chip' }, rowKind(r)),
+          r.seasons ? h('span', { class: 'chip' }, t('grp_seasons', { n: r.seasons })) : null, chipState),
+        h('div', { class: 'help', dir: 'auto' }, r.folderName),
+        kids.length ? h('div', { class: 'grp-act' }, ...kids) : null, msg));
+  }
+  function paintGroups() {
+    $('grp-empty').hidden = groups.length > 0;
+    $('grp-fetch').hidden = !groups.some((g) => g.rows.some((r) => r.reason === 'pending'));
+    $('grp-list').replaceChildren(...groups.map((g, i) => {
+      const guesses = g.rows.filter((r) => r.attention === 'guess');
+      return h('details', { class: 'grp', open: i === 0 },
+        h('summary', {}, h('strong', { dir: 'auto' }, g.title), h('span', { class: 'chip' }, t('grp_progress', { ok: g.ok, total: g.total }))),
+        h('ul', { class: 'plain grp-rows' }, g.rows.map((r) => groupRow(g, r))),
+        guesses.length > 1 ? h('div', { class: 'row' }, h('button', {
+          type: 'button', class: 'btn',
+          onclick: async () => { for (const r of guesses) await api.confirmGuess(r.key); await refresh(true); },
+        }, t('grp_confirm_all', { n: guesses.length }))) : null);
+    }));
+  }
+  $('grp-btn').addEventListener('click', async () => { await loadGroups(); paintGroups(); $('grp-dlg').showModal(); });
+  $('grp-x').addEventListener('click', () => $('grp-dlg').close());
+  $('grp-fetch').addEventListener('click', () => { $('grp-dlg').close(); $('fetch').click(); });
+
   // ---- my collections: named lists with a note, films in the order the owner chose ----
   let plId = null; // the collection shown in #pl-dlg
   const plMsg = (text = '') => { $('pl-msg').textContent = text; };
@@ -900,6 +968,7 @@
       h('button', { type: 'button', class: 'btn primary', onclick: go }, t(label)));
   }
 
+  let groupsLoaded = false; // the pending folders are read at start and after every change (not on each keystroke)
   async function refresh(forceDetail = false) {
     const r = await api.getEntries({ query: state.query, tab: state.tab, genres: state.genres, tags: state.tags, countries: state.countries, attention: state.attention, quality: state.quality, sort: state.sort, light: true });
     state.entries = r.entries;
@@ -915,6 +984,7 @@
     if (state.selected && !state.entries.some((e) => e.key === state.selected)) state.selected = null;
     renderGrid();
     await renderDetail(forceDetail);
+    if (forceDetail || !groupsLoaded) { groupsLoaded = true; await loadGroups(); }
   }
 
   function select(key) {

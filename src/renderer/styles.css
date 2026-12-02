@@ -788,3 +788,27 @@ table.sales th, table.sales td { text-align: start; padding: 0.35rem 0.5rem; bor
 .guide-form input { flex: 1 1 14rem; }
 .btn.danger { color: var(--red, #d83a2b); border-color: color-mix(in srgb, var(--red, #d83a2b) 55%, var(--line-strong)); }
 .btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--red, #d83a2b) 12%, transparent); }
+
+/* folder review */
+.grp-list { display: flex; flex-direction: column; gap: 0.8rem; }
+.grp { border: 1px solid var(--line); border-radius: 0.8rem; background: var(--surface); }
+.grp > summary { display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 0.9rem; cursor: pointer; }
+.grp-rows { display: flex; flex-direction: column; border-block-start: 1px solid var(--line); }
+.grp-row { display: flex; gap: 0.8rem; padding: 0.7rem 0.9rem; border-block-end: 1px solid var(--line); }
+.grp-row:last-child { border-block-end: 0; }
+.grp-poster { flex: none; width: 2.6rem; height: 3.8rem; border-radius: 0.4rem; object-fit: cover; background: var(--raised); }
+.grp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-start; }
+.grp-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.grp-state { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.8rem; font-weight: 600; }
+.grp-state svg { width: 0.9rem; height: 0.9rem; }
+.grp-state.ok { color: var(--green); }
+.grp-state.guess { color: var(--yellow); }
+.grp-state.bad { color: var(--red); }
+.grp-link { display: flex; gap: 0.5rem; width: 100%; }
+.grp-link input { flex: 1; min-width: 0; }
+.grp > .row { padding: 0.6rem 0.9rem; border-block-start: 1px solid var(--line); background: var(--raised); border-radius: 0 0 0.8rem 0.8rem; }
+#grp-dlg { width: min(44rem, 94vw); }
+.grp-main .help, .grp-main .msg { margin: 0; }
+.grp-act { display: flex; flex-wrap: wrap; gap: 0.5rem; width: 100%; align-items: center; }
+.grp-act .grp-link { flex: 1 1 16rem; width: auto; }
+#grp-fetch { align-self: flex-start; }

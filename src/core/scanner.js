@@ -14,6 +14,13 @@ const YEAR = /(?<!\d)((?:18|19|20)\d{2})(?!\d)/;
 const hasYear = (name) => YEAR.test(name);
 // files that are not a movie of their own: samples, trailers, episodes, disc parts
 const NOT_A_MOVIE = /(?:^|[\s._()[\]-])(?:sample|trailer|extras?|featurette|(?:cd|disc|disk|part|pt)[\s._-]?\d+)(?![A-Za-z\d])|s\d{1,2}[\s._-]?e\d{1,3}|\b\d{1,2}x\d{2}\b/i;
+// "Evangelion - 01.mkv", "Evangelion - 02.mkv"...: five or more files that differ only by a number (and carry no year) are episodes of one series
+function episodic(files) {
+  if (files.length < 5) return false;
+  const bare = files.map((f) => stem(f).replace(/\[[^\]]*\]/g, ' ')); // [Group] and [1920x1080] tags hold numbers that are not the name
+  if (bare.some(hasYear)) return false;
+  return new Set(bare.map((n) => n.replace(/\([^)]*\)/g, ' ').replace(/\d+/g, '#').replace(/[\s._-]+/g, ' ').trim().toLowerCase())).size === 1;
+}
 const isVideo = (d) => d.isFile() && VIDEO.has(d.name.split('.').pop().toLowerCase());
 const stem = (file) => file.slice(0, file.lastIndexOf('.'));
 
@@ -90,7 +97,7 @@ function scanFolder(absPath, relPath, { ignore = [], collections = [], fsApi = n
     // several separate movie files: a year-less folder name, or different years in the file names
     const films = ls.filter((d) => isVideo(d) && !NOT_A_MOVIE.test(d.name)).map((d) => d.name);
     const years = new Set(films.map((f) => YEAR.exec(f)?.[1]).filter(Boolean));
-    const split = !seasonChild && films.length >= 2 && (!hasYear(name) || years.size >= 2);
+    const split = !seasonChild && films.length >= 2 && !episodic(films) && (!hasYear(name) || years.size >= 2);
     const opens = seasonChild || split || collections.includes(rel)
       || (!hasVideo && dirs.filter(hasYear).length >= 2)
       || (dirs.length > 0 && !hasVideo && !hasYear(name));
