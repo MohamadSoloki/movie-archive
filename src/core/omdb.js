@@ -32,9 +32,15 @@ function createOmdb({ apiKey, fetch = globalThis.fetch }) {
       throw new ProviderError('network', `OMDb: ${e.cause?.code || e.message}`);
     }
     // OMDb reports errors as JSON, sometimes with HTTP 401, so read the body before judging the status
-    const body = await res.json().catch(() => null);
+    const text = await res.text().catch(() => '');
+    let body = null;
+    try { body = JSON.parse(text); } catch { /* not JSON: a block page, a proxy or an empty answer */ }
     if (body && body.Response === 'False') throw errorFor(body.Error);
-    if (!res.ok || !body) throw new ProviderError('network', `OMDb: HTTP ${res.status}`);
+    if (!res.ok || !body) {
+      // say what came back instead of JSON (a filter's page usually names itself in its <title>), so the owner can tell it from a real outage
+      const shown = (/<title[^>]*>([^<]*)/i.exec(text)?.[1] || text.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 80);
+      throw new ProviderError('network', `OMDb: HTTP ${res.status}${body ? '' : shown ? ` not JSON: ${shown}` : ' empty answer'}`);
+    }
     return body;
   }
 
