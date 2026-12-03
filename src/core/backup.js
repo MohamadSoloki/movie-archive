@@ -17,7 +17,7 @@ const plain = (rows) => rows.map((r) => ({ ...r }));
 // the typed films carry their facts, their files' places and the picture (small, as base64), because a rescan cannot find them again
 function manualFilmsOf(db, postersDir) {
   const where = db.prepare('SELECT drive_serial AS driveSerial, rel_path AS relPath FROM locations WHERE title_id = ? ORDER BY id');
-  return db.prepare("SELECT id, title, year, type, plot, genres, director, actors, runtime, country, rating, rated, awards, total_seasons, poster_file FROM titles WHERE source = 'manual' ORDER BY id").all().map((t) => {
+  return db.prepare("SELECT id, title, year, type, plot, plot_fa, genres, director, actors, runtime, country, rating, rated, awards, total_seasons, poster_file FROM titles WHERE source = 'manual' ORDER BY id").all().map((t) => {
     let poster = null;
     if (t.poster_file && postersDir) {
       try { poster = { ext: path.extname(t.poster_file).slice(1).toLowerCase(), data: fs.readFileSync(path.join(postersDir, path.basename(t.poster_file))).toString('base64') }; } catch { /* the picture is gone: the film still comes back */ }
@@ -25,6 +25,12 @@ function manualFilmsOf(db, postersDir) {
     const { id, poster_file: _p, ...facts } = t;
     return { ...facts, locations: plain(where.all(id)), seasonCounts: seasonCounts.list(db, id), poster };
   });
+}
+
+// Persian plots the owner typed for online titles (a hand-made film carries its own in manualFilms); `ref` = imdb id or `mal:<id>`
+function plotFaOf(db) {
+  return db.prepare("SELECT imdb_id, mal_id, plot_fa FROM titles WHERE plot_fa IS NOT NULL AND plot_fa != '' AND source != 'manual' ORDER BY id").all()
+    .map((t) => ({ ref: t.imdb_id ?? `mal:${t.mal_id}`, text: t.plot_fa })).filter((r) => r.ref !== 'mal:null');
 }
 
 // the description and picture the owner gave a folder-collection (picture as base64, like a hand-made film's)
@@ -53,6 +59,7 @@ function exportData(db, { now = Date.now(), postersDir = null } = {}) {
       FROM quality_marks x JOIN locations l ON l.id = x.location_id ORDER BY l.drive_serial, l.rel_path, x.flag`).all().map((r) => ({ ...r })),
     manualFilms: manualFilmsOf(db, postersDir),
     collectionInfo: collectionInfoOf(db, postersDir),
+    plotFa: plotFaOf(db),
     playlists: plain(db.prepare('SELECT id, name, note, created FROM playlists ORDER BY created, id').all()).map(({ id, ...p }) => ({ ...p, items: playlists.refsOf(db, id) })),
     reminders: plain(db.prepare('SELECT title, key, weekday, time, episode, due, enabled FROM reminders ORDER BY id').all()),
     copies,
@@ -65,7 +72,7 @@ function exportData(db, { now = Date.now(), postersDir = null } = {}) {
 // changes nothing. Tags and aliases go to the folder with the same drive and path; those this machine does not have are counted.
 function importData(db, data, { postersDir = null } = {}) {
   if (!data || typeof data !== 'object' || data.format !== FORMAT) throw new Error('not_a_backup');
-  const out = { tags: 0, aliases: 0, qualityMarks: 0, manualFilms: 0, collectionInfo: 0, playlists: 0, reminders: 0, copies: 0, orders: 0, requests: 0, skipped: 0 };
+  const out = { tags: 0, aliases: 0, qualityMarks: 0, manualFilms: 0, collectionInfo: 0, plotFa: 0, playlists: 0, reminders: 0, copies: 0, orders: 0, requests: 0, skipped: 0 };
   const arr = (v) => (Array.isArray(v) ? v : []);
   db.exec('BEGIN');
   try {
@@ -88,7 +95,7 @@ function importData(db, data, { postersDir = null } = {}) {
     }
     // a typed film is added only when none of its files is already stored here (importing twice changes nothing)
     const IMAGE = new Set(['png', 'jpg', 'jpeg', 'webp']);
-    const addTitle = db.prepare(`INSERT INTO titles(source, title, year, type, plot, genres, director, actors, runtime, country, rating, rated, awards, total_seasons) VALUES('manual',?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const addTitle = db.prepare(`INSERT INTO titles(source, title, year, type, plot, genres, director, actors, runtime, country, rating, rated, awards, total_seasons, plot_fa) VALUES('manual',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
     const addLoc = db.prepare(`INSERT INTO locations(drive_serial, rel_path, folder_name, parsed_title, parsed_year, title_id, status, pinned) VALUES(?,?,?,?,?,?, 'matched', 1)`);
     for (const f of arr(data.manualFilms)) {
       const places = arr(f?.locations).filter((l) => typeof l?.driveSerial === 'string' && typeof l.relPath === 'string');
@@ -96,7 +103,7 @@ function importData(db, data, { postersDir = null } = {}) {
       const s = (v) => (typeof v === 'string' ? v : null);
       const seasons = Number.isInteger(f.total_seasons) && f.total_seasons > 0 ? f.total_seasons : null;
       const id = Number(addTitle.run(f.title.slice(0, 200), s(f.year), f.type === 'series' ? 'series' : 'movie',
-        s(f.plot), s(f.genres), s(f.director), s(f.actors), s(f.runtime), s(f.country), s(f.rating), s(f.rated), s(f.awards), seasons).lastInsertRowid);
+        s(f.plot), s(f.genres), s(f.director), s(f.actors), s(f.runtime), s(f.country), s(f.rating), s(f.rated), s(f.awards), seasons, s(f.plot_fa)).lastInsertRowid);
       for (const l of places) addLoc.run(l.driveSerial, l.relPath, path.basename(l.relPath), f.title, s(f.year), id);
       const counts = seasonCounts.clean(arr(f.seasonCounts).map((c) => ({ season: c?.season, episodes: c?.episodes, manual: c?.manual })));
       if (counts?.length) seasonCounts.replace(db, id, counts);
@@ -109,6 +116,13 @@ function importData(db, data, { postersDir = null } = {}) {
         } catch { /* no picture: the film still comes back */ }
       }
       out.manualFilms += 1;
+    }
+    // a typed Persian plot goes back to its title only when that title has none yet
+    for (const r of arr(data.plotFa)) {
+      if (typeof r?.ref !== 'string' || typeof r.text !== 'string' || !r.text.trim()) continue;
+      const mal = /^mal:(\d+)$/.exec(r.ref);
+      const res = db.prepare(`UPDATE titles SET plot_fa = ? WHERE ${mal ? 'mal_id' : 'imdb_id'} = ? AND (plot_fa IS NULL OR plot_fa = '')`).run(r.text.slice(0, 4000), mal ? Number(mal[1]) : r.ref);
+      out.plotFa += Number(res.changes);
     }
     // a folder-collection that already has its own description or picture here keeps it
     for (const c of arr(data.collectionInfo)) {

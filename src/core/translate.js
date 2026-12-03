@@ -96,7 +96,7 @@ async function pretranslate(db, translator, { pause = 700, onProgress, signal } 
     const hash = crypto.createHash('sha1').update(chunk).digest('hex');
     return !db.prepare('SELECT 1 FROM translations WHERE hash = ?').get(hash);
   });
-  const todo = db.prepare("SELECT plot FROM titles WHERE plot IS NOT NULL AND plot != '' ORDER BY id DESC").all().map((r) => r.plot).filter(missing);
+  const todo = db.prepare("SELECT plot FROM titles WHERE plot IS NOT NULL AND plot != '' AND (plot_fa IS NULL OR plot_fa = '') ORDER BY id DESC").all().map((r) => r.plot).filter(missing);
   const r = { translated: 0, remaining: todo.length, stoppedBy: null };
   for (const plot of todo) {
     if (signal?.aborted) { r.stoppedBy = 'cancelled'; break; }

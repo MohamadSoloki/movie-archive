@@ -100,7 +100,7 @@ DROP INDEX IF EXISTS loc_status;
 `;
 
 // added after the first release, so databases that already exist get them too
-const TITLE_COLUMNS = [['director', 'TEXT'], ['awards', 'TEXT'], ['rated', 'TEXT'], ['country', 'TEXT'], ['total_seasons', 'INTEGER'], ['ended', 'INTEGER']];
+const TITLE_COLUMNS = [['director', 'TEXT'], ['awards', 'TEXT'], ['rated', 'TEXT'], ['country', 'TEXT'], ['total_seasons', 'INTEGER'], ['ended', 'INTEGER'], ['plot_fa', 'TEXT']]; // plot_fa = Persian plot typed by the owner (wins over the machine translation)
 
 function openDb(file = ':memory:') {
   const db = new DatabaseSync(file);

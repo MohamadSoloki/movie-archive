@@ -1127,16 +1127,62 @@
     return 'done';
   }
 
+  // The plot. With the Persian UI: the owner's own Persian text if he typed one, else the machine translation.
+  // Swapping one for the other (typed → machine, machine → typed) is never done at once: both texts are shown and he confirms.
   function plotBlock(e) {
-    const el = h('p', { class: 'plot', dir: 'auto' }, e.plot || t('no_plot'));
+    const fa = state.lang === 'fa';
+    const editable = fa && e.titleId != null && e.kind !== 'collection';
+    const el = h('p', { class: 'plot', dir: 'auto' }, (fa && e.plotFa) || e.plot || t('no_plot'));
     const note = h('p', { class: 'help' });
-    if (e.plot && state.lang === 'fa') {
+    let auto = null; // the machine translation on screen now, if there is one
+    if (fa && e.plotFa) note.textContent = t('plot_manual_note');
+    else if (e.plot && fa) {
       translateInto(el, e.plot, () => el.isConnected).then((r) => {
-        if (r === 'done') note.textContent = t('plot_translated');
+        if (r === 'done') { auto = el.textContent; note.textContent = t('plot_translated'); }
         else if (r === 'quota') note.textContent = t('translate_quota');
       });
     }
-    return [el, note];
+    if (!editable) return [el, note];
+    const panel = h('div', { class: 'plot-panel' });
+    const close = () => panel.replaceChildren();
+    const done = async (r) => {
+      if (!r.ok) { note.textContent = t(`plot_err_${r.error}`); return; }
+      await refresh(true);
+      setStatus(t('plot_saved'));
+    };
+    const compare = (nowLabel, now, nextLabel, next, apply) => panel.replaceChildren(
+      h('div', { class: 'plot-cmp' }, h('h4', {}, nowLabel), h('p', { dir: 'auto' }, now), h('h4', {}, nextLabel), h('p', { dir: 'auto' }, next)),
+      h('div', { class: 'hero-actions' },
+        h('button', { type: 'button', class: 'btn', onclick: async () => done(await apply()) }, t('plot_replace')),
+        h('button', { type: 'button', class: 'btn', onclick: close }, t('plot_cancel'))));
+    const useAuto = async () => {
+      if (!e.plot) return;
+      note.textContent = t('plot_translating');
+      const r = await api.translate(e.plot);
+      if (!el.isConnected) return;
+      note.textContent = e.plotFa ? t('plot_manual_note') : '';
+      if (!r.ok) { note.textContent = r.error === 'quota' ? t('translate_quota') : t('plot_err_network'); return; }
+      compare(t('plot_cmp_manual'), e.plotFa, t('plot_cmp_auto_new'), r.text, () => api.setPlotFa(e.key, ''));
+    };
+    const edit = () => {
+      const area = h('textarea', { class: 'tag-input', rows: '6', maxlength: '4000', dir: 'rtl', 'aria-label': t('plot_manual_edit'), placeholder: t('plot_manual_placeholder') });
+      area.value = e.plotFa || auto || '';
+      const save = async () => {
+        const text = area.value.trim();
+        if (text === (e.plotFa || '')) { close(); return; }
+        if (!text) { await useAuto(); return; } // emptying a typed text = going back to the machine translation: confirm
+        if (!e.plotFa && auto && text !== auto) compare(t('plot_cmp_auto'), auto, t('plot_cmp_manual_new'), text, () => api.setPlotFa(e.key, text));
+        else done(await api.setPlotFa(e.key, text));
+      };
+      panel.replaceChildren(area, h('div', { class: 'hero-actions' },
+        h('button', { type: 'button', class: 'btn', onclick: save }, t('plot_save')),
+        h('button', { type: 'button', class: 'btn', onclick: close }, t('plot_cancel'))));
+      area.focus();
+    };
+    const actions = h('div', { class: 'hero-actions plot-actions' },
+      h('button', { type: 'button', class: 'btn plot-manual', onclick: edit }, t(e.plotFa ? 'plot_manual_again' : 'plot_manual_edit')),
+      e.plotFa && e.plot ? h('button', { type: 'button', class: 'btn plot-auto', onclick: useAuto }, t('plot_auto')) : null);
+    return [el, note, actions, panel];
   }
 
   function hero(e, ...text) {

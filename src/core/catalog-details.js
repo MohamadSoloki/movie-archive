@@ -47,7 +47,7 @@ function catalogDetail(db, entry, archiveSeasons, entries) {
   const related = relatedTo(entry, entries).map((e) => e.key);
   const excluded = new Set(related);
   return {
-    plot: present(entry.plot) ? readTranslation(db, entry.plot) || entry.plot : null,
+    plot: entry.plotFa || (present(entry.plot) ? readTranslation(db, entry.plot) || entry.plot : null),
     actors: present(entry.actors),
     director: present(entry.director),
     runtime: present(entry.runtime),

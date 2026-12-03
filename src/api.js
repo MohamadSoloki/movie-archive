@@ -1594,6 +1594,17 @@ function createApi({
         throw e;
       }
     },
+    // The Persian plot typed by the owner; empty text clears it (the machine translation shows again). The renderer asks him to confirm
+    // before it replaces a translation with a typed text or the other way round, so nothing is swapped here without that.
+    async setPlotFa(key, text) {
+      const e = typeof key === 'string' ? search.find(key) : null;
+      if (!e || e.kind === 'collection' || e.titleId == null) return { ok: false, error: 'unknown' };
+      const clean = String(text ?? '').replace(/\r\n?/g, '\n').trim();
+      if (clean.length > 4000) return { ok: false, error: 'too_long' };
+      db.prepare('UPDATE titles SET plot_fa = ? WHERE id = ?').run(clean || null, e.titleId);
+      search.invalidate();
+      return { ok: true };
+    },
     async openLocation(locationId) {
       const l = db.prepare('SELECT drive_serial, rel_path FROM locations WHERE id = ?').get(locationId);
       return l ? openRel(l.drive_serial, l.rel_path) : { ok: false, error: 'unknown' };

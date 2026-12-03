@@ -441,6 +441,11 @@ dialog[open] { animation: pop 0.18s ease-out; }
 .tag .x:hover { background: var(--accent); color: var(--accent-ink); }
 .tag .x svg { width: 0.7rem; height: 0.7rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .mytags .tag-input { margin-block-start: 0.5rem; width: 100%; }
+.plot-panel textarea.tag-input { width: 100%; margin-block-start: 0.5rem; resize: vertical; font: inherit; line-height: 1.7; }
+.plot-panel .plot-cmp { margin-block-start: 0.5rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line, #8884); border-radius: 0.6rem; }
+.plot-panel .plot-cmp h4 { margin: 0.4rem 0 0.2rem; font-size: 0.85rem; opacity: 0.75; }
+.plot-panel .plot-cmp p { margin: 0; line-height: 1.8; }
+.plot-actions { margin-block-start: 0.4rem; flex-wrap: wrap; }
 .mytags textarea.tag-input { resize: vertical; min-height: 5.5rem; font: inherit; line-height: 1.6; }
 .mytags .hero-actions { margin-block-start: 0.5rem; flex-wrap: wrap; }
 .detail-editors { display: grid; gap: 0.75rem; }
