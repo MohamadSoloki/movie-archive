@@ -93,7 +93,8 @@ function listEntries(db) {
     e.quality = mergeQuality(auto.map((q, i) => applyMarks(q, marks[i])));
     e.qualityMarks = Object.assign({}, ...marks);
   }
-  entries.push(...collectionEntries(entries));
+  const info = new Map(db.prepare('SELECT drive_serial, rel_path, note, poster_file FROM collection_info').all().map((r) => [`${r.drive_serial}|${r.rel_path}`, r]));
+  entries.push(...collectionEntries(entries, info));
   return entries.sort(compareTitles);
 }
 
@@ -131,15 +132,19 @@ function collectionGroups(entries) {
 const verified = (g) => [...g.members.values()].every((m) => m.attention === 'ok');
 
 // Each verified group is shown as one more entry that lists its titles.
-function collectionEntries(entries) {
+function collectionEntries(entries, info = new Map()) {
   return collectionGroups(entries).filter(verified).map(({ l, members, locs }) => {
     const list = [...members.values()].sort(compareTitles);
+    const meta = info.get(`${l.driveSerial}|${l.collection}`); // the owner's description and picture
     // the tags every film of the pack has, so tagging the pack and filtering by that tag both work
     const shared = list[0].userTags.filter((g) => list.every((m) => m.userTags.some((x) => x.toLowerCase() === g.toLowerCase())));
     return {
       key: `c:${l.driveSerial}|${l.collection}`, kind: 'collection', titleId: null, locationId: null,
-      title: l.collection.split('/').pop(), year: null, type: 'collection', plot: null, genres: null, rating: null, runtime: null,
-      actors: null, posterFile: list.find((m) => m.posterFile)?.posterFile ?? null, status: 'matched', guessed: false, locations: [],
+      title: l.collection.split('/').pop(), year: null, type: 'collection', plot: meta?.note || null, genres: null, rating: null, runtime: null,
+      actors: null, posterFile: meta?.poster_file || (list.find((m) => m.posterFile)?.posterFile ?? null), customPoster: !!meta?.poster_file,
+      status: 'matched', guessed: false, locations: [],
+      // so a search for a film also finds its collection
+      memberTitles: list.flatMap((m) => [m.title, m.persianName]).filter(Boolean),
       imdbId: null, genreList: [], director: null, awards: null, rated: null, country: null, countryList: [], totalSeasons: null, attention: 'ok', userTags: shared, aliases: [], persianName: null, section: null,
       quality: mergeQuality(list.map((m) => m.quality)), qualityAuto: mergeQuality(list.map((m) => m.qualityAuto)), qualityMarks: {},
       addedOrder: Math.min(...locs.map((x) => x.id)),

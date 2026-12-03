@@ -71,6 +71,8 @@ CREATE TABLE IF NOT EXISTS quality_marks(location_id INTEGER NOT NULL, flag TEXT
 CREATE TABLE IF NOT EXISTS playlists(id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS playlist_items(playlist_id INTEGER NOT NULL, ref TEXT NOT NULL, pos INTEGER NOT NULL, PRIMARY KEY(playlist_id, ref));
 CREATE TABLE IF NOT EXISTS wishes(id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT, note TEXT, created INTEGER NOT NULL, items TEXT NOT NULL);
+-- what the owner wrote and picked for a folder-collection (key = drive serial + folder path, like the collection itself)
+CREATE TABLE IF NOT EXISTS collection_info(drive_serial TEXT NOT NULL, rel_path TEXT NOT NULL, note TEXT, poster_file TEXT, PRIMARY KEY(drive_serial, rel_path));
 -- chats of the AI menu: one row per chat, its messages in order (keys = JSON array of film keys shown as cards)
 CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, title TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS chat_messages(

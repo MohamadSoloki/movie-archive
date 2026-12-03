@@ -1,6 +1,7 @@
 'use strict';
 const path = require('node:path');
 const os = require('node:os');
+const crypto = require('node:crypto');
 const { genreLabel } = require('./renderer/i18n.js');
 const { getSetting, setSetting } = require('./core/db.js');
 const { listDrivesHere: defaultListDrives, refreshDrives, toDriveRel, listRemovableHere: defaultListRemovable, ejectDrive: defaultEject } = require('./core/drives.js');
@@ -658,6 +659,25 @@ function createApi({
       return file;
     } catch { return null; }
   }
+  // `c:<drive serial>|<folder path>` of a collection card that exists now
+  function collectionOf(key) {
+    const e = typeof key === 'string' ? search.find(key) : null;
+    return e?.kind === 'collection' ? { serial: e.collection.driveSerial, relPath: e.collection.relPath } : null;
+  }
+  // only the given fields change; a row with neither text nor picture is removed
+  function writeCollectionInfo(c, patch) {
+    const row = db.prepare('SELECT note, poster_file FROM collection_info WHERE drive_serial = ? AND rel_path = ?').get(c.serial, c.relPath) ?? {};
+    const note = 'note' in patch ? patch.note : (row.note ?? null);
+    const poster = 'poster' in patch ? patch.poster : (row.poster_file ?? null);
+    if (!note && !poster) db.prepare('DELETE FROM collection_info WHERE drive_serial = ? AND rel_path = ?').run(c.serial, c.relPath);
+    else db.prepare('INSERT INTO collection_info(drive_serial, rel_path, note, poster_file) VALUES(?,?,?,?) ON CONFLICT(drive_serial, rel_path) DO UPDATE SET note = excluded.note, poster_file = excluded.poster_file').run(c.serial, c.relPath, note, poster);
+    search.invalidate();
+  }
+  // a picture this app copied into its own poster folder
+  function dropPosterFile(file) {
+    if (!file) return;
+    try { fs.unlinkSync(path.join(postersDir, path.basename(file))); } catch { /* already gone */ }
+  }
   function manualPosterUrl(value) {
     try {
       const url = new URL(value);
@@ -1157,6 +1177,31 @@ function createApi({
     async ejectDrive(root) {
       const hit = (await listRemovable()).find((d) => d.root.toLowerCase() === String(root).toLowerCase());
       return hit ? eject(hit.root) : { ok: false, error: 'not_removable' };
+    },
+    // description and picture of a folder-collection (key `c:<drive>|<folder>`); only a collection that exists can get them
+    async setCollectionInfo(key, { note = '' } = {}) {
+      const c = collectionOf(key);
+      if (!c) return { ok: false, error: 'unknown' };
+      writeCollectionInfo(c, { note: manualText(note, 2000) || null });
+      return { ok: true };
+    },
+    async setCollectionPoster(key, file) {
+      const c = collectionOf(key);
+      if (!c) return { ok: false, error: 'unknown' };
+      const made = manualPoster(`c${crypto.createHash('sha1').update(key).digest('hex').slice(0, 8)}`, file);
+      if (!made) return { ok: false, error: 'bad_image' };
+      const old = db.prepare('SELECT poster_file FROM collection_info WHERE drive_serial = ? AND rel_path = ?').get(c.serial, c.relPath)?.poster_file;
+      writeCollectionInfo(c, { poster: made });
+      if (old !== made) dropPosterFile(old);
+      return { ok: true };
+    },
+    async clearCollectionPoster(key) {
+      const c = collectionOf(key);
+      if (!c) return { ok: false, error: 'unknown' };
+      const old = db.prepare('SELECT poster_file FROM collection_info WHERE drive_serial = ? AND rel_path = ?').get(c.serial, c.relPath)?.poster_file;
+      writeCollectionInfo(c, { poster: null });
+      dropPosterFile(old);
+      return { ok: true };
     },
     // pending folders for the review dialog: each with its rows (members) and how many are verified
     async getFolderReviews() { return search.reviews(); },

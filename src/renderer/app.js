@@ -670,6 +670,7 @@
       !isCol ? [t('open_folder'), 'folder', async () => { const r = await api.openLocation(loc.id); if (!r.ok) setStatus(errText(r.error)); }, !loc] : null,
       [t(inCart(key) ? 'copy_remove' : 'copy_add'), 'layers', () => toggleCart(key, e.title)],
       [t('pl_add'), 'check', () => openPlaylistPicker(e)],
+      isCol ? [t('col_edit_info'), 'film', () => focusIn('.col-note')] : null,
       !isCol && e.attention === 'guess' ? [t('confirm_guess'), 'check', async () => { const r = await api.confirmGuess(key); if (r.ok) await refresh(true); }] : null,
       !isCol && full?.manual ? [t('menu_edit_info'), 'film', () => openManual(full)] : null,
       !isCol ? [t('menu_edit_name'), 'tag', () => focusIn('.persian-name-input')] : null,
@@ -1153,15 +1154,38 @@
     return [
       hero(e, h('h2', { dir: 'auto' }, e.title), h('p', { class: 'sub' }, t('collection_n', { n: e.members.length }))),
       h('div', { class: 'detail-body' },
+        e.plot ? h('p', { class: 'plot', dir: 'auto' }, e.plot) : null,
         h('div', { class: 'hero-actions' }, h('button', {
           type: 'button', class: 'btn open', disabled: !!blocked, title: blocked,
           onclick: async () => { const r = await api.openCollection(c.driveSerial, c.relPath); if (!r.ok) setStatus(errText(r.error)); },
         }, icon('folder'), t('open_folder')), cartButton(e)),
+        collectionInfoSection(e),
         myTagsSection(e),
         h('section', {}, h('h3', {}, t('collection_members')),
           h('ul', { class: 'plain members' }, e.members.map((m) => h('li', {}, h('button', { type: 'button', class: 'member', onclick: () => openMember(m.key) },
             h('span', { dir: 'auto' }, m.title), m.year ? h('span', { class: 'year' }, String(m.year)) : null)))))),
     ];
+  }
+
+  // The owner's own description and picture of a folder-collection. No picture = the first member's poster, as before.
+  function collectionInfoSection(e) {
+    const box = h('section', { class: 'mytags' });
+    const note = h('p', { class: 'msg', role: 'alert' });
+    const area = h('textarea', { class: 'tag-input col-note', rows: '4', maxlength: '2000', dir: 'auto', 'aria-label': t('col_info_title'), placeholder: t('col_note_placeholder') });
+    area.value = e.plot ?? '';
+    const done = async (r, okKey) => {
+      if (!r.ok) { note.textContent = t(`col_err_${r.error}`); return; }
+      await refresh(true);
+      setStatus(t(okKey));
+    };
+    const save = h('button', { type: 'button', class: 'btn', onclick: async () => done(await api.setCollectionInfo(e.key, { note: area.value }), 'col_saved') }, t('col_save'));
+    const pick = h('button', { type: 'button', class: 'btn', onclick: async () => {
+      const file = await api.pickOpenFile([{ name: 'Image', extensions: ['jpg', 'jpeg', 'png', 'webp'] }]);
+      if (file) await done(await api.setCollectionPoster(e.key, file), 'col_saved');
+    } }, t('col_poster_pick'));
+    const auto = e.customPoster ? h('button', { type: 'button', class: 'btn', onclick: async () => done(await api.clearCollectionPoster(e.key), 'col_saved') }, t('col_poster_auto')) : null;
+    box.append(h('h3', {}, t('col_info_title')), area, h('div', { class: 'hero-actions' }, save, pick, auto), h('small', {}, t('col_poster_note')), note);
+    return box;
   }
 
   // the member may be hidden by the current tab, genre filter or search, so these are reset first

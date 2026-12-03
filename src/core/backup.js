@@ -27,6 +27,17 @@ function manualFilmsOf(db, postersDir) {
   });
 }
 
+// the description and picture the owner gave a folder-collection (picture as base64, like a hand-made film's)
+function collectionInfoOf(db, postersDir) {
+  return db.prepare('SELECT drive_serial AS driveSerial, rel_path AS relPath, note, poster_file FROM collection_info ORDER BY drive_serial, rel_path').all().map((r) => {
+    let poster = null;
+    if (r.poster_file && postersDir) {
+      try { poster = { ext: path.extname(r.poster_file).slice(1).toLowerCase(), data: fs.readFileSync(path.join(postersDir, path.basename(r.poster_file))).toString('base64') }; } catch { /* the picture is gone: the text still comes back */ }
+    }
+    return { driveSerial: r.driveSerial, relPath: r.relPath, note: r.note, poster };
+  });
+}
+
 function exportData(db, { now = Date.now(), postersDir = null } = {}) {
   const settings = {};
   for (const r of db.prepare('SELECT key, value FROM settings').all()) if (!SECRET.has(r.key)) settings[r.key] = JSON.parse(r.value);
@@ -41,6 +52,7 @@ function exportData(db, { now = Date.now(), postersDir = null } = {}) {
     qualityMarks: db.prepare(`SELECT l.drive_serial AS driveSerial, l.rel_path AS relPath, x.flag AS flag, x.value AS value
       FROM quality_marks x JOIN locations l ON l.id = x.location_id ORDER BY l.drive_serial, l.rel_path, x.flag`).all().map((r) => ({ ...r })),
     manualFilms: manualFilmsOf(db, postersDir),
+    collectionInfo: collectionInfoOf(db, postersDir),
     playlists: plain(db.prepare('SELECT id, name, note, created FROM playlists ORDER BY created, id').all()).map(({ id, ...p }) => ({ ...p, items: playlists.refsOf(db, id) })),
     reminders: plain(db.prepare('SELECT title, key, weekday, time, episode, due, enabled FROM reminders ORDER BY id').all()),
     copies,
@@ -53,7 +65,7 @@ function exportData(db, { now = Date.now(), postersDir = null } = {}) {
 // changes nothing. Tags and aliases go to the folder with the same drive and path; those this machine does not have are counted.
 function importData(db, data, { postersDir = null } = {}) {
   if (!data || typeof data !== 'object' || data.format !== FORMAT) throw new Error('not_a_backup');
-  const out = { tags: 0, aliases: 0, qualityMarks: 0, manualFilms: 0, playlists: 0, reminders: 0, copies: 0, orders: 0, requests: 0, skipped: 0 };
+  const out = { tags: 0, aliases: 0, qualityMarks: 0, manualFilms: 0, collectionInfo: 0, playlists: 0, reminders: 0, copies: 0, orders: 0, requests: 0, skipped: 0 };
   const arr = (v) => (Array.isArray(v) ? v : []);
   db.exec('BEGIN');
   try {
@@ -97,6 +109,23 @@ function importData(db, data, { postersDir = null } = {}) {
         } catch { /* no picture: the film still comes back */ }
       }
       out.manualFilms += 1;
+    }
+    // a folder-collection that already has its own description or picture here keeps it
+    for (const c of arr(data.collectionInfo)) {
+      if (typeof c?.driveSerial !== 'string' || typeof c.relPath !== 'string') continue;
+      if (db.prepare('SELECT 1 FROM collection_info WHERE drive_serial = ? AND rel_path = ?').get(c.driveSerial, c.relPath)) continue;
+      let file = null;
+      if (c.poster && postersDir && ['png', 'jpg', 'jpeg', 'webp'].includes(c.poster.ext) && typeof c.poster.data === 'string') {
+        try {
+          fs.mkdirSync(postersDir, { recursive: true });
+          file = `manual-c${Date.now().toString(36)}${out.collectionInfo}.${c.poster.ext}`;
+          fs.writeFileSync(path.join(postersDir, file), Buffer.from(c.poster.data, 'base64'));
+        } catch { file = null; }
+      }
+      const note = typeof c.note === 'string' ? c.note.slice(0, 2000) : null;
+      if (!note && !file) continue;
+      db.prepare('INSERT INTO collection_info(drive_serial, rel_path, note, poster_file) VALUES(?,?,?,?)').run(c.driveSerial, c.relPath, note, file);
+      out.collectionInfo += 1;
     }
     // a collection is added when no collection of this name is here yet
     for (const p of arr(data.playlists)) {

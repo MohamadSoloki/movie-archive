@@ -38,7 +38,7 @@ function createSearch(db) {
   // "Christopher Nolan" in double quotes: only entries whose title, Persian name, folder name, director or cast contain exactly that text
   const exactSearch = (needle) => {
     exact ??= all.map((e) => ({
-      e, text: [e.title, ...e.aliases, ...e.locations.map((l) => l.folderName), e.director, e.actors].filter(Boolean).map(normalizeFa).join(' | '),
+      e, text: [e.title, ...e.aliases, ...e.locations.map((l) => l.folderName), ...(e.memberTitles ?? []), e.kind === 'collection' ? e.plot : null, e.director, e.actors].filter(Boolean).map(normalizeFa).join(' | '),
     }));
     const n = normalizeFa(needle).trim();
     return n ? exact.filter((x) => x.text.includes(n)).map((x) => x.e) : [];
@@ -49,10 +49,11 @@ function createSearch(db) {
     const norm = (list) => list.map((x) => normalizeFa(x));
     fuse ??= new Fuse(all.map((e) => ({
       e, title: normalizeFa(e.title), folders: norm(e.locations.map((l) => l.folderName)), aliases: norm(e.aliases),
+      members: norm(e.memberTitles ?? []), note: e.kind === 'collection' ? normalizeFa(e.plot) : '',
       tags: norm(e.userTags), countries: norm(e.countryList), genres: normalizeFa(e.genres), actors: normalizeFa(e.actors), director: normalizeFa(e.director),
     })), {
       keys: [{ name: 'title', weight: 3 }, { name: 'aliases', weight: 3 }, { name: 'folders', weight: 2 },
-        { name: 'tags', weight: 2 }, { name: 'countries', weight: 1 }, { name: 'genres', weight: 1 }, { name: 'actors', weight: 1 }, { name: 'director', weight: 1.5 }],
+        { name: 'members', weight: 1.5 }, { name: 'note', weight: 1 }, { name: 'tags', weight: 2 }, { name: 'countries', weight: 1 }, { name: 'genres', weight: 1 }, { name: 'actors', weight: 1 }, { name: 'director', weight: 1.5 }],
       threshold: 0.35,
       ignoreLocation: true,
     });
