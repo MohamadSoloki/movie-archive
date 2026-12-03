@@ -64,7 +64,7 @@ function listEntries(db) {
         genres: t.genres, rating: t.rating, runtime: t.runtime, actors: t.actors, posterFile: t.poster_file,
         status: 'matched', guessed: false, locations: [],
         imdbId: t.imdb_id, genreList: t.genres ? t.genres.split(', ') : [], director: t.director, awards: t.awards,
-        rated: t.rated, country: t.country, countryList: splitCountries(t.country), totalSeasons: t.total_seasons, kind: kindOf(t.type), addedOrder: l.id, userTags: [],
+        rated: t.rated, country: t.country, countryList: splitCountries(t.country), totalSeasons: t.total_seasons, ended: t.ended == null ? null : !!t.ended, kind: kindOf(t.type), addedOrder: l.id, userTags: [],
         manual: t.source === 'manual', // typed by the owner, not found online
         seasonCounts: countsByTitle.get(t.id) ?? [], // episodes per season the owner typed or the folder showed
       };
@@ -205,6 +205,7 @@ function badgesOf(q) {
 function lightOf(e) {
   return {
     key: e.key, title: e.title, persianName: e.persianName ?? null, year: e.year, rating: e.rating, posterFile: e.posterFile, kind: e.kind,
+    folder: e.attention === 'guess' ? (e.locations[0]?.folderName ?? null) : null, // a guess shows the folder it was made from
     attention: e.attention, genres: e.genreList.slice(0, 2), tags: e.userTags.slice(0, 2), reason: reasonOf(e), badges: badgesOf(e.quality), members: e.members ? e.members.length : 0,
   };
 }

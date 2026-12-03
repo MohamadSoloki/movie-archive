@@ -286,6 +286,7 @@
     </header>
     <div class="sheet-body">
       <ul id="roots" class="plain"></ul>
+      <ul id="groups" class="plain"></ul>
       <form id="add-root">
         <div class="field-row">
           <input id="root-path" type="text" autofocus dir="ltr" data-i18n-placeholder="folder_path_placeholder" aria-label="path">
@@ -294,8 +295,10 @@
         <div class="row">
           <button type="submit" class="btn primary" data-i18n="add_folder"></button>
           <button id="add-single" type="button" class="btn" data-i18n="add_single"></button>
+          <button id="add-group" type="button" class="btn" data-i18n="add_group"></button>
         </div>
         <p class="help" data-i18n="single_hint"></p>
+        <p class="help" data-i18n="group_hint"></p>
         <p id="rail-msg" class="msg" role="alert"></p>
       </form>
     </div>

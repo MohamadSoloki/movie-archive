@@ -13,6 +13,8 @@ function toInfo(a) {
     rating: a.score != null ? String(a.score) : null, runtime: a.duration ?? null, actors: null,
     posterUrl: a.images?.jpg?.large_image_url ?? null,
     director: null, awards: null, rated: a.rating ?? null, country: null, totalSeasons: null,
+    // MyAnimeList says whether it finished airing; `format` is only a hint for the form of an entry typed by hand
+    ended: a.status ? a.status === 'Finished Airing' : null, format: a.type === 'Movie' ? 'movie' : 'series',
   };
 }
 

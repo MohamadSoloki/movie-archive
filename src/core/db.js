@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS drives(serial TEXT PRIMARY KEY, label TEXT, root TEXT
 CREATE TABLE IF NOT EXISTS roots(
   id INTEGER PRIMARY KEY, drive_serial TEXT NOT NULL, rel_path TEXT NOT NULL,
   UNIQUE(drive_serial, rel_path));
+-- folders the owner marked as "several titles inside" (scanner always opens them; one row per folder)
+CREATE TABLE IF NOT EXISTS group_folders(
+  id INTEGER PRIMARY KEY, drive_serial TEXT NOT NULL, rel_path TEXT NOT NULL,
+  UNIQUE(drive_serial, rel_path));
 CREATE TABLE IF NOT EXISTS titles(
   id INTEGER PRIMARY KEY, imdb_id TEXT UNIQUE, mal_id INTEGER UNIQUE, source TEXT,
   title TEXT, year TEXT, type TEXT, plot TEXT, genres TEXT, rating TEXT, runtime TEXT,
@@ -94,7 +98,7 @@ DROP INDEX IF EXISTS loc_status;
 `;
 
 // added after the first release, so databases that already exist get them too
-const TITLE_COLUMNS = [['director', 'TEXT'], ['awards', 'TEXT'], ['rated', 'TEXT'], ['country', 'TEXT'], ['total_seasons', 'INTEGER']];
+const TITLE_COLUMNS = [['director', 'TEXT'], ['awards', 'TEXT'], ['rated', 'TEXT'], ['country', 'TEXT'], ['total_seasons', 'INTEGER'], ['ended', 'INTEGER']];
 
 function openDb(file = ':memory:') {
   const db = new DatabaseSync(file);

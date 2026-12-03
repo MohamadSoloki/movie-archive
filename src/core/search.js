@@ -28,10 +28,20 @@ function createSearch(db) {
   let all = null;
   let byKey = null;
   let fuse = null;
+  let exact = null;
   const build = () => {
     all = listEntries(db);
     byKey = new Map(all.map((e) => [e.key, e]));
     fuse = null;
+    exact = null;
+  };
+  // "Christopher Nolan" in double quotes: only entries whose title, Persian name, folder name, director or cast contain exactly that text
+  const exactSearch = (needle) => {
+    exact ??= all.map((e) => ({
+      e, text: [e.title, ...e.aliases, ...e.locations.map((l) => l.folderName), e.director, e.actors].filter(Boolean).map(normalizeFa).join(' | '),
+    }));
+    const n = normalizeFa(needle).trim();
+    return n ? exact.filter((x) => x.text.includes(n)).map((x) => x.e) : [];
   };
   // the fuzzy index is only built when somebody types something
   const fuzzy = () => {
@@ -39,10 +49,10 @@ function createSearch(db) {
     const norm = (list) => list.map((x) => normalizeFa(x));
     fuse ??= new Fuse(all.map((e) => ({
       e, title: normalizeFa(e.title), folders: norm(e.locations.map((l) => l.folderName)), aliases: norm(e.aliases),
-      tags: norm(e.userTags), countries: norm(e.countryList), genres: normalizeFa(e.genres), actors: normalizeFa(e.actors),
+      tags: norm(e.userTags), countries: norm(e.countryList), genres: normalizeFa(e.genres), actors: normalizeFa(e.actors), director: normalizeFa(e.director),
     })), {
       keys: [{ name: 'title', weight: 3 }, { name: 'aliases', weight: 3 }, { name: 'folders', weight: 2 },
-        { name: 'tags', weight: 2 }, { name: 'countries', weight: 1 }, { name: 'genres', weight: 1 }, { name: 'actors', weight: 1 }],
+        { name: 'tags', weight: 2 }, { name: 'countries', weight: 1 }, { name: 'genres', weight: 1 }, { name: 'actors', weight: 1 }, { name: 'director', weight: 1.5 }],
       threshold: 0.35,
       ignoreLocation: true,
     });
@@ -52,7 +62,8 @@ function createSearch(db) {
     query({ query = '', tab = 'all', genres = [], tags = [], countries = [], attention = [], quality = [], sort = 'name' } = {}) {
       if (!all) build();
       const q = query.trim();
-      let list = q ? fuzzy().search(normalizeFa(q)).map((r) => r.item.e) : [...all];
+      const quoted = /^"(.+)"$/.exec(q);
+      let list = quoted ? exactSearch(quoted[1]) : q ? fuzzy().search(normalizeFa(q)).map((r) => r.item.e) : [...all];
       // animation and anime are tabs of their own; the movie and series tabs keep what is left
       if (tab === 'animation' || tab === 'anime') list = list.filter((e) => e.section === tab);
       else if (tab !== 'all') list = list.filter((e) => e.kind === tab && !e.section);

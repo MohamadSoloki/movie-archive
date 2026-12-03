@@ -7,10 +7,9 @@ const { listDrivesHere: defaultListDrives, refreshDrives, toDriveRel, listRemova
 const { scanFolder, VIDEO } = require('./core/scanner.js');
 const { syncScan } = require('./core/sync.js');
 const { createOmdb } = require('./core/omdb.js');
-const { extractImdbId } = require('./core/link.js');
 const { createJikan } = require('./core/jikan.js');
 const { savePoster } = require('./core/posters.js');
-const { runQueue } = require('./core/pipeline.js');
+const { runQueue, fetchMissingPosters } = require('./core/pipeline.js');
 const fs = require('node:fs');
 const fix = require('./core/fix.js');
 const { createTranslator, translateCached, pretranslate } = require('./core/translate.js');
@@ -41,7 +40,7 @@ const { readSeriesFolder, countEpisodes, videosUnder } = require('./core/series-
 const seasonCounts = require('./core/seasoncounts.js');
 const { askGuide, LIMIT: GUIDE_LIMIT } = require('./core/guide.js');
 const chats = require('./core/chats.js');
-const { extractMalId } = require('./core/link.js');
+const { extractMalId, parseLink } = require('./core/link.js');
 const { ProviderError } = require('./core/errors.js');
 // IPv4 addresses of this computer, best first: what a phone on the same Wi-Fi is most likely to reach.
 // Link-local (169.254.x) is dropped; VPN / virtual adapters (Hyper-V, WSL, VirtualBox, Docker, Tailscale...) go last.
@@ -120,7 +119,28 @@ function createApi({
     savePoster: (url, k) => savePoster(url, postersDir, k, fetch),
     concurrency,
   });
+  let queueRunning = false; // the matching queue and the poster job never run together
+  let postersBusy = false;
   const pendingCount = () => db.prepare("SELECT COUNT(*) c FROM locations WHERE status = 'pending' AND missing = 0").get().c;
+
+  // is this folder (drive + relative path) inside an archive folder, or itself a single archive folder?
+  function isCovered(roots, hit) {
+    const low = hit.relPath.toLowerCase();
+    return roots.some((r) => r.drive_serial === hit.serial && (r.single
+      ? r.rel_path.toLowerCase() === low
+      : !r.rel_path || low === r.rel_path.toLowerCase() || low.startsWith(`${r.rel_path.toLowerCase()}/`)));
+  }
+  const under = (rel, base) => { const a = rel.toLowerCase(); const b = base.toLowerCase(); return !b || a === b || a.startsWith(`${b}/`); };
+  // locations the owner removed from the archive ("hidden") under a folder come back; `only` = just these exact paths (a dropped video file)
+  function restoreHiddenUnder(serial, rel, only = null) {
+    const exact = only?.map((x) => x.toLowerCase());
+    let n = 0;
+    for (const l of db.prepare('SELECT id, rel_path FROM locations WHERE drive_serial = ? AND hidden = 1').all(serial)) {
+      if (exact ? exact.includes(l.rel_path.toLowerCase()) : under(l.rel_path, rel)) { db.prepare('UPDATE locations SET hidden = 0 WHERE id = ?').run(l.id); n += 1; }
+    }
+    return n;
+  }
+  const countShownUnder = (serial, rel) => db.prepare('SELECT rel_path FROM locations WHERE drive_serial = ? AND hidden = 0 AND missing = 0').all(serial).filter((l) => under(l.rel_path, rel)).length;
 
   async function getDrives() {
     try {
@@ -641,7 +661,7 @@ function createApi({
   function manualPosterUrl(value) {
     try {
       const url = new URL(value);
-      const hosts = ['m.media-amazon.com', 'ia.media-imdb.com', 'images-na.ssl-images-amazon.com'];
+      const hosts = ['m.media-amazon.com', 'ia.media-imdb.com', 'images-na.ssl-images-amazon.com', 'cdn.myanimelist.net'];
       return url.protocol === 'https:' && hosts.includes(url.host) && !url.username && !url.password ? url.href : null;
     } catch { return null; }
   }
@@ -651,6 +671,8 @@ function createApi({
     actors: manualText(f.actors, 400) || null, runtime: manualText(f.runtime, 30) || null, country: manualText(f.country, 120) || null,
     rating: manualText(f.rating, 10) || null, rated: manualText(f.rated, 30) || null, awards: manualText(f.awards, 500) || null,
     totalSeasons: f.kind === 'series' && /^[0-9]{1,4}$/.test(String(f.totalSeasons)) && Number(f.totalSeasons) > 0 ? Number(f.totalSeasons) : null,
+    // finished or still airing, only when an online link said so; null = unknown (the year as typed decides)
+    ended: f.ended === true || f.ended === 1 ? 1 : f.ended === false || f.ended === 0 ? 0 : null,
   });
 
   // ---- phone catalog: a read-only page on the shop network, customers send back the films they want ----
@@ -767,7 +789,9 @@ function createApi({
       search.invalidate();
     },
     getDrives,
-    // single = this one folder is a title (or a series), not a folder that holds titles
+    // single = this one folder is a title (or a series), not a folder that holds titles.
+    // A folder that is already an archive folder is not an error: what the owner removed from the archive under it comes back
+    // (`restored`) and the caller scans for new items; `present` = items of it already shown.
     async addRoot(absPath, single = false) {
       const hit = toDriveRel((await getDrives()).filter((d) => d.online), absPath);
       if (!hit) return { ok: false, error: 'no_drive' };
@@ -777,12 +801,45 @@ function createApi({
         try { isDir = fs.statSync(absPath).isDirectory(); } catch { /* not there */ }
         if (!isDir) return { ok: false, error: 'not_folder' };
       }
-      db.prepare('INSERT OR IGNORE INTO roots(drive_serial, rel_path, single) VALUES(?, ?, ?)').run(hit.serial, hit.relPath, single ? 1 : 0);
+      const made = db.prepare('INSERT OR IGNORE INTO roots(drive_serial, rel_path, single) VALUES(?, ?, ?)').run(hit.serial, hit.relPath, single ? 1 : 0);
+      if (made.changes) return { ok: true, existing: false, restored: 0, present: 0 };
+      const restored = restoreHiddenUnder(hit.serial, hit.relPath);
+      if (restored) search.invalidate();
+      return { ok: true, existing: true, restored, present: countShownUnder(hit.serial, hit.relPath) };
+    },
+    // A folder the owner says holds several titles (an anime and its films, a trilogy): the scan always opens it and every subfolder
+    // becomes its own title, all members of one folder collection. Added as a single archive folder when no root covers it yet.
+    async addGroupFolder(absPath) {
+      const online = (await getDrives()).filter((d) => d.online);
+      const hit = toDriveRel(online, absPath);
+      if (!hit) return { ok: false, error: 'no_drive' };
+      if (!hit.relPath) return { ok: false, error: 'drive_root' };
+      let isDir = false;
+      try { isDir = fs.statSync(absPath).isDirectory(); } catch { /* not there */ }
+      if (!isDir) return { ok: false, error: 'not_folder' };
+      const roots = db.prepare('SELECT drive_serial, rel_path, single FROM roots').all();
+      const low = hit.relPath.toLowerCase();
+      // the folder of titles itself (a normal root) is already opened by the scan: its subfolders are the titles
+      if (roots.some((r) => r.drive_serial === hit.serial && !r.single && r.rel_path.toLowerCase() === low)) return { ok: false, error: 'is_root' };
+      const newRoot = !isCovered(roots, hit);
+      if (newRoot) await this.addRoot(absPath, true);
+      db.prepare('INSERT OR IGNORE INTO group_folders(drive_serial, rel_path) VALUES(?, ?)').run(hit.serial, hit.relPath);
+      const restored = restoreHiddenUnder(hit.serial, hit.relPath);
+      search.invalidate();
+      return { ok: true, newRoot, restored };
+    },
+    async getGroupFolders() {
+      return db.prepare(`SELECT g.id, g.rel_path AS relPath, d.label AS driveLabel FROM group_folders g LEFT JOIN drives d ON d.serial = g.drive_serial ORDER BY g.id`).all()
+        .map((g) => ({ ...g, driveLabel: g.driveLabel || '' }));
+    },
+    // the folder is no longer forced open; the next scan reads it by its contents again
+    async removeGroupFolder(id) {
+      db.prepare('DELETE FROM group_folders WHERE id = ?').run(id);
       return { ok: true };
     },
     // Files or folders dropped on the window. A folder becomes a single archive folder; a video file brings its own folder.
     async addDropped(paths) {
-      const res = { added: 0, already: 0, failed: [] };
+      const res = { added: 0, already: 0, restored: 0, present: 0, failed: [] };
       const online = (await getDrives()).filter((d) => d.online);
       const roots = db.prepare('SELECT drive_serial, rel_path, single FROM roots').all();
       for (const p of paths) {
@@ -793,11 +850,15 @@ function createApi({
         const dir = st.isFile() ? path.dirname(p) : p;
         const hit = toDriveRel(online, dir);
         if (!hit) { res.failed.push({ path: p, error: 'no_drive' }); continue; }
-        const low = hit.relPath.toLowerCase();
-        const covered = roots.some((r) => r.drive_serial === hit.serial && (r.single
-          ? r.rel_path.toLowerCase() === low
-          : !r.rel_path || low === r.rel_path.toLowerCase() || low.startsWith(`${r.rel_path.toLowerCase()}/`)));
-        if (covered) { res.already += 1; continue; }
+        if (isCovered(roots, hit)) {
+          res.already += 1;
+          // the owner dropped it again on purpose: what was removed from the archive under it comes back
+          const own = toDriveRel(online, p);
+          // a dropped video file brings back only itself (or its own folder), never its siblings
+          res.restored += st.isFile() ? restoreHiddenUnder(hit.serial, '', [own.relPath, hit.relPath]) : restoreHiddenUnder(hit.serial, own.relPath);
+          res.present += countShownUnder(hit.serial, own.relPath) || (st.isFile() && db.prepare('SELECT 1 FROM locations WHERE drive_serial = ? AND rel_path = ? AND hidden = 0').get(hit.serial, hit.relPath) ? 1 : 0);
+          continue;
+        }
         const r = await this.addRoot(dir, true);
         if (!r.ok) { res.failed.push({ path: p, error: r.error }); continue; }
         roots.push({ drive_serial: hit.serial, rel_path: hit.relPath, single: 1 });
@@ -818,6 +879,9 @@ function createApi({
         for (const o of db.prepare('SELECT id FROM titles WHERE id NOT IN (SELECT title_id FROM locations WHERE title_id IS NOT NULL)').all()) forgetSeasons(db, o.id);
         db.exec('DELETE FROM titles WHERE id NOT IN (SELECT title_id FROM locations WHERE title_id IS NOT NULL)');
         db.exec('DELETE FROM episodes WHERE title_id NOT IN (SELECT id FROM titles)');
+        for (const g of db.prepare('SELECT id, rel_path FROM group_folders WHERE drive_serial = ?').all(root.drive_serial)) {
+          if (g.rel_path.startsWith(prefix) || (root.single && g.rel_path.toLowerCase() === root.rel_path.toLowerCase())) db.prepare('DELETE FROM group_folders WHERE id = ?').run(g.id);
+        }
         db.exec('DELETE FROM tags WHERE location_id NOT IN (SELECT id FROM locations)');
         db.exec('DELETE FROM aliases WHERE location_id NOT IN (SELECT id FROM locations)');
         db.exec('DELETE FROM quality_marks WHERE location_id NOT IN (SELECT id FROM locations)');
@@ -843,6 +907,7 @@ function createApi({
       let added = 0;
       for (const r of roots) {
         let scan;
+        opts.groups = db.prepare('SELECT rel_path FROM group_folders WHERE drive_serial = ?').all(r.drive_serial).map((g) => g.rel_path);
         if (r.single) { // scan the parent, keeping only this folder
           const i = r.rel_path.lastIndexOf('/');
           const parent = i < 0 ? '' : r.rel_path.slice(0, i);
@@ -858,9 +923,22 @@ function createApi({
     },
     async startQueue(onProgress) {
       if (!key()) return { processed: 0, remaining: pendingCount(), stoppedBy: 'bad_key', episodes: 0 };
-      const r = await runQueue(db, deps(), onProgress);
-      search.invalidate();
-      return r;
+      queueRunning = true;
+      try {
+        const r = await runQueue(db, deps(), onProgress);
+        search.invalidate();
+        return r;
+      } finally { queueRunning = false; }
+    },
+    // the background poster job (the renderer calls it every 10 minutes): titles linked to IMDb/MyAnimeList that still have no picture
+    async fillPosters() {
+      if (queueRunning || postersBusy) return { saved: 0, skipped: true };
+      postersBusy = true;
+      try {
+        const saved = await fetchMissingPosters(db, deps());
+        if (saved) search.invalidate();
+        return { saved, skipped: false };
+      } catch { return { saved: 0, skipped: false }; } finally { postersBusy = false; }
     },
     // light: the grid only needs small entries; the whole one comes from getEntry when a card is opened
     async getEntries(opts = {}) {
@@ -1111,15 +1189,17 @@ function createApi({
       return { ok: true, seasons: [...counts].sort((a, b) => a[0] - b[0]).map(([season, episodes]) => ({ season, episodes })) };
     },
     async lookupManualFilm(link) {
-      const imdbId = extractImdbId(link);
-      if (!imdbId) return { ok: false, error: 'invalid_link' };
-      if (!key()) return { ok: false, error: 'bad_key' };
+      const parsed = parseLink(link);
+      if (!parsed) return { ok: false, error: 'invalid_link' };
+      if (parsed.imdbId && !key()) return { ok: false, error: 'bad_key' };
       try {
-        const omdb = createOmdb({ apiKey: key(), fetch: (url) => fetch(url, { signal: AbortSignal.timeout(12_000) }) });
-        const info = await omdb.byId(imdbId);
+        const info = parsed.malId
+          ? await jikan.byId(parsed.malId)
+          : await createOmdb({ apiKey: key(), fetch: (url) => fetch(url, { signal: AbortSignal.timeout(12_000) }) }).byId(parsed.imdbId);
         if (!info.title) return { ok: false, error: 'not_found' };
-        if (info.type !== 'movie' && info.type !== 'series') return { ok: false, error: 'unsupported' };
-        const fields = manualFields({ ...info, kind: info.type });
+        const kind = parsed.malId ? info.format : info.type; // an anime is a film or a series by its MyAnimeList format
+        if (kind !== 'movie' && kind !== 'series') return { ok: false, error: 'unsupported' };
+        const fields = manualFields({ ...info, kind });
         return { ok: true, fields, posterUrl: manualPosterUrl(info.posterUrl) };
       } catch (error) {
         return { ok: false, error: ['not_found', 'bad_key', 'quota'].includes(error.kind) ? error.kind : 'network' };
@@ -1143,9 +1223,9 @@ function createApi({
       let titleId;
       db.exec('BEGIN');
       try {
-        titleId = Number(db.prepare(`INSERT INTO titles(source, title, year, type, plot, genres, director, actors, runtime, country, rating, rated, awards, total_seasons)
-          VALUES('manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-            v.title, v.year, v.type, v.plot, v.genres, v.director, v.actors, v.runtime, v.country, v.rating, v.rated, v.awards, v.totalSeasons).lastInsertRowid);
+        titleId = Number(db.prepare(`INSERT INTO titles(source, title, year, type, plot, genres, director, actors, runtime, country, rating, rated, awards, total_seasons, ended)
+          VALUES('manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+            v.title, v.year, v.type, v.plot, v.genres, v.director, v.actors, v.runtime, v.country, v.rating, v.rated, v.awards, v.totalSeasons, v.ended).lastInsertRowid);
         db.prepare(`INSERT INTO locations(drive_serial, rel_path, folder_name, parsed_title, parsed_year, title_id, status, pinned)
           VALUES(?, ?, ?, ?, ?, ?, 'matched', 1)`).run(place.serial, place.relPath, place.name, v.title, v.year, titleId);
         if (rows?.length) seasonCounts.replace(db, titleId, rows);
@@ -1156,6 +1236,7 @@ function createApi({
         ? await savePoster(onlinePoster, postersDir, `manual-${titleId}-${Date.now()}`, (url) => fetch(url, { redirect: 'error', signal: AbortSignal.timeout(12_000) }))
         : manualPoster(titleId, f.posterPath);
       if (poster) db.prepare('UPDATE titles SET poster_file = ? WHERE id = ?').run(poster, titleId);
+      else if (onlinePoster) db.prepare('UPDATE titles SET poster_url = ? WHERE id = ?').run(onlinePoster, titleId); // the background job tries again
       search.invalidate();
       return { ok: true, key: `t:${titleId}`, posterMissing: Boolean(onlinePoster && !poster) };
     },
@@ -1170,8 +1251,8 @@ function createApi({
       if (!v.title) return { ok: false, error: 'no_title' };
       const rows = v.type === 'series' && f.seasonEpisodes !== undefined ? seasonCounts.clean(f.seasonEpisodes) : undefined;
       if (rows === null) return { ok: false, error: 'bad_seasons' };
-      db.prepare('UPDATE titles SET title = ?, year = ?, type = ?, plot = ?, genres = ?, director = ?, actors = ?, runtime = ?, country = ?, rating = ?, rated = ?, awards = ?, total_seasons = ? WHERE id = ?')
-        .run(v.title, v.year, v.type, v.plot, v.genres, v.director, v.actors, v.runtime, v.country, v.rating, v.rated, v.awards, v.totalSeasons, e.titleId);
+      db.prepare('UPDATE titles SET title = ?, year = ?, type = ?, plot = ?, genres = ?, director = ?, actors = ?, runtime = ?, country = ?, rating = ?, rated = ?, awards = ?, total_seasons = ?, ended = ? WHERE id = ?')
+        .run(v.title, v.year, v.type, v.plot, v.genres, v.director, v.actors, v.runtime, v.country, v.rating, v.rated, v.awards, v.totalSeasons, v.ended, e.titleId);
       db.prepare('UPDATE locations SET parsed_title = ?, parsed_year = ? WHERE title_id = ?').run(v.title, v.year, e.titleId);
       if (rows) seasonCounts.replace(db, e.titleId, rows);
       if (f.posterPath) {
@@ -1429,7 +1510,8 @@ function createApi({
     // a series (or anime) that OMDb does not say has finished can be put on the calendar
     async getAiring(key) {
       const e = search.find(key);
-      const ended = !!e && isEnded(e.year);
+      // the online source's own word wins (a link on an entry typed by hand brings it); no word = read the year as written
+      const ended = !!e && (e.ended ?? isEnded(e.year));
       const canAir = !!e && (e.kind === 'series' || e.type === 'anime') && !ended;
       return { canAir, ended, reminder: calendar.forKey(key) };
     },

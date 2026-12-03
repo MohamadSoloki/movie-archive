@@ -17,11 +17,27 @@ function toInfo(b) {
     actors: na(b.Actors), posterUrl: na(b.Poster),
     director: na(b.Director), awards: na(b.Awards), rated: na(b.Rated), country: na(b.Country),
     totalSeasons: Number.isInteger(+b.totalSeasons) && +b.totalSeasons > 0 ? +b.totalSeasons : null,
+    // a series written "2019–2022" has finished, "2019–" still runs; a film has no such state
+    ended: b.Type === 'series' ? /[–-]\s*\d{4}\s*$/.test(String(b.Year ?? '')) : null,
   };
 }
 
-function createOmdb({ apiKey, fetch = globalThis.fetch }) {
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function createOmdb({ apiKey, fetch = globalThis.fetch, sleep = wait }) {
+  // a dropped connection or a non-JSON answer (a busy proxy, a filter hiccup) is tried again twice before it counts as a network error
   async function call(params) {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await callOnce(params);
+      } catch (e) {
+        if (e.kind !== 'network' || attempt >= 2) throw e;
+        await sleep(400 * 3 ** attempt);
+      }
+    }
+  }
+
+  async function callOnce(params) {
     const url = new URL(BASE);
     url.searchParams.set('apikey', apiKey);
     for (const [k, v] of Object.entries(params)) if (v != null) url.searchParams.set(k, v);

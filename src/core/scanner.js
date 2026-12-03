@@ -14,13 +14,22 @@ const YEAR = /(?<!\d)((?:18|19|20)\d{2})(?!\d)/;
 const hasYear = (name) => YEAR.test(name);
 // files that are not a movie of their own: samples, trailers, episodes, disc parts
 const NOT_A_MOVIE = /(?:^|[\s._()[\]-])(?:sample|trailer|extras?|featurette|(?:cd|disc|disk|part|pt)[\s._-]?\d+)(?![A-Za-z\d])|s\d{1,2}[\s._-]?e\d{1,3}|\b\d{1,2}x\d{2}\b/i;
-// "Evangelion - 01.mkv", "Evangelion - 02.mkv"...: five or more files that differ only by a number (and carry no year) are episodes of one series
+// Episode markers in a file or folder name: E05, EP05, Episode 5, قسمت 5 (S01E05 and 1x05 never reach here, NOT_A_MOVIE drops them).
+const EP_WORD = /(?:^|[\s._\-[(])(?:e\d{1,3}|ep\.?[\s._-]?\d{1,3}|episode[\s._-]?\d{1,3}|قسمت[\s._-]?\d{1,3})(?=$|[\s._\-\])])/i;
+// a bare number between separators after the show name: "Naruto - 05 - Title", "Naruto - 05"
+const EP_BARE = /\s-\s\d{1,3}(?:v\d)?(?=\s|\.|\[|\(|$)/;
+// Loose video files that are the episodes of ONE series, not separate films. Two ways to tell:
+// (1) most names carry an episode marker (any year in the name is the show's year, not a film's);
+// (2) five or more names that differ only by a number and carry no year ("Evangelion - 01.mkv", "Evangelion - 02.mkv"...).
 function episodic(files) {
-  if (files.length < 5) return false;
   const bare = files.map((f) => stem(f).replace(/\[[^\]]*\]/g, ' ')); // [Group] and [1920x1080] tags hold numbers that are not the name
-  if (bare.some(hasYear)) return false;
+  const marked = bare.filter((n) => EP_WORD.test(n) || (!hasYear(n) && EP_BARE.test(n))).length;
+  if (marked >= 2 && marked >= bare.length * 0.6) return true;
+  if (files.length < 5 || bare.some(hasYear)) return false;
   return new Set(bare.map((n) => n.replace(/\([^)]*\)/g, ' ').replace(/\d+/g, '#').replace(/[\s._-]+/g, ' ').trim().toLowerCase())).size === 1;
 }
+// a folder that holds one subfolder per episode ("Episode 1", "EP02", "قسمت 3") is a series, not a collection of films
+const episodeDirs = (dirs) => dirs.length >= 3 && dirs.filter((n) => EP_WORD.test(n) || /^\d{1,3}$/.test(n)).length >= dirs.length * 0.6;
 const isVideo = (d) => d.isFile() && VIDEO.has(d.name.split('.').pop().toLowerCase());
 const stem = (file) => file.slice(0, file.lastIndexOf('.'));
 
@@ -66,7 +75,9 @@ function list(fsApi, dir) {
  * A season folder is never opened. A folder is opened (and is no entry itself) when it holds season
  * folders, is listed in `collections`, or holds only subfolders with no year in its name.
  */
-function scanFolder(absPath, relPath, { ignore = [], collections = [], fsApi = nodeFs, maxDepth = 8, only = null } = {}) {
+function scanFolder(absPath, relPath, { ignore = [], collections = [], groups = [], fsApi = nodeFs, maxDepth = 8, only = null } = {}) {
+  // folders the owner marked as "several titles inside": always opened, never one title, even if the name or the contents say otherwise
+  const forced = new Set(groups.map((g) => g.toLowerCase()));
   const skip = new Set([...DEFAULT_IGNORE, ...ignore.map((s) => s.toLowerCase())]);
   const skipped = (name) => skip.has(name.toLowerCase()) || DISC.test(name);
   const top = list(fsApi, absPath);
@@ -98,13 +109,14 @@ function scanFolder(absPath, relPath, { ignore = [], collections = [], fsApi = n
     const films = ls.filter((d) => isVideo(d) && !NOT_A_MOVIE.test(d.name)).map((d) => d.name);
     const years = new Set(films.map((f) => YEAR.exec(f)?.[1]).filter(Boolean));
     const split = !seasonChild && films.length >= 2 && !episodic(films) && (!hasYear(name) || years.size >= 2);
-    const opens = seasonChild || split || collections.includes(rel)
+    const group = forced.has(rel.toLowerCase());
+    const opens = group || (!episodeDirs(dirs) && (seasonChild || split || collections.includes(rel)
       || (!hasVideo && dirs.filter(hasYear).length >= 2)
-      || (dirs.length > 0 && !hasVideo && !hasYear(name));
+      || (dirs.length > 0 && !hasVideo && !hasYear(name))));
     if (opens && depth < maxDepth) {
       // a series folder is not a collection: its seasons stay members of the collection around it
       const inner = seasonChild ? collection : rel;
-      if (split) {
+      if (split || (group && films.length > 0 && !episodic(films))) {
         for (const f of films) entries.push({ name: stem(f), relPath: joinRel(rel, f), isEmpty: false, season: null, titleName: stem(f), collection: inner });
       }
       for (const sub of dirs) walk(path.join(abs, sub), joinRel(rel, sub), sub, shown, depth + 1, inner);

@@ -812,3 +812,7 @@ table.sales th, table.sales td { text-align: start; padding: 0.35rem 0.5rem; bor
 .grp-act { display: flex; flex-wrap: wrap; gap: 0.5rem; width: 100%; align-items: center; }
 .grp-act .grp-link { flex: 1 1 16rem; width: auto; }
 #grp-fetch { align-self: flex-start; }
+.person { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; border-radius: 0.2rem; }
+.person:hover, .person:focus-visible { text-decoration: underline; }
+.guess-from { display: block; margin-block: 0.15rem 0; font-size: 0.78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail-body .guess-from { white-space: normal; margin-block: 0 0.5rem; }

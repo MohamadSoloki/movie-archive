@@ -274,6 +274,7 @@
       e.kind === 'collection' ? h('span', { class: 'stack' }, icon('layers'), t('collection_n', { n: e.members })) : null),
     h('span', { class: 'info' },
       h('span', { class: 'title-row' }, dotOf(e), h('span', { class: 'name', dir: 'auto' }, shownTitle(e)), e.attention === 'guess' ? confirmTick(e) : null),
+      e.attention === 'guess' && e.folder ? h('span', { class: 'guess-from', dir: 'auto', title: e.folder }, t('guess_folder', { name: e.folder })) : null,
       e.year || genres.length || mine.length || marks.length ? h('span', { class: 'meta' }, e.year ? h('span', { class: 'year' }, String(e.year)) : null, ...marks, ...mine, ...genres) : null));
   }
 
@@ -706,6 +707,7 @@
   let manualEntry = null;
   let manualGenres = new Set();
   let manualPosterUrl = null;
+  let manualEnded = null; // 1/0 when an online link said the series finished or still airs; null = read the year as typed
   let manualRevision = 0;
   let manualSaving = false;
   const MANUAL_FIELDS = { title: 'title', year: 'year', runtime: 'runtime', country: 'country', director: 'director',
@@ -795,6 +797,7 @@
     ++manualRevision;
     manualEntry = entry;
     manualPosterUrl = null;
+    manualEnded = entry?.ended == null ? null : entry.ended;
     for (const [name, id] of Object.entries(MANUAL_FIELDS)) $('m-' + id).value = entry?.[name] ?? '';
     for (const id of ['file', 'file2', 'poster', 'link']) $('m-' + id).value = '';
     setManualKind(entry?.kind);
@@ -849,6 +852,7 @@
     if (result.fields.type === 'series' && !seasonRows.some((r) => r.manual)) resizeSeasonRows($('m-seasons').value);
     if (result.fields.genres) setManualGenres(result.fields.genres.split(', '));
     manualPosterUrl = result.posterUrl;
+    manualEnded = result.fields.ended ?? null;
     $('m-online-poster-row').hidden = !manualPosterUrl;
     $('m-online-poster').checked = !!manualPosterUrl;
     msg.textContent = t('manual_online_ready');
@@ -901,7 +905,7 @@
     const extra = $('m-genres-extra').value.split(/[,،]/).map((x) => x.trim()).filter(Boolean);
     const info = {
       ...Object.fromEntries(Object.entries(MANUAL_FIELDS).map(([name, id]) => [name, $('m-' + id).value])),
-      kind: $('m-kind').value, genres: [...manualGenres, ...extra], posterPath: $('m-poster').value.trim(),
+      kind: $('m-kind').value, genres: [...manualGenres, ...extra], posterPath: $('m-poster').value.trim(), ended: manualEnded,
     };
     if (info.kind === 'series') info.seasonEpisodes = seasonRows.map((r) => ({ season: r.season, episodes: r.episodes === '' ? 0 : Number(r.episodes), manual: r.manual }));
     if (info.kind === 'series' && seasonRows.length !== (Number(latinDigits($('m-seasons').value)) || 0)) {
@@ -1015,6 +1019,26 @@
           if (!r.ok) setStatus(errText(r.error));
         },
       }, icon('folder'), t('open_folder')));
+  }
+
+  // director / cast as buttons: a click searches the archive for exactly that name (the search box gets "Name" in quotes)
+  function peopleLinks(text) {
+    const names = String(text ?? '').split(/\s*[,،]\s*/).map((n) => n.replace(/\s*\([^)]*\)\s*$/, '').trim()).filter(Boolean);
+    if (!names.length) return null;
+    const nodes = [];
+    names.forEach((name, i) => {
+      if (i) nodes.push(state.lang === 'fa' ? '، ' : ', ');
+      nodes.push(h('button', {
+        type: 'button', class: 'person', title: t('search_person', { name }),
+        onclick: () => {
+          $('q').value = `"${name}"`;
+          state.query = $('q').value;
+          state.selected = null;
+          refresh(true);
+        },
+      }, name));
+    });
+    return h('span', { dir: 'auto' }, nodes);
   }
 
   function fixSection(e) {
@@ -1834,7 +1858,7 @@
     d.dataset.key = key;
     d.hidden = false;
     if (e.kind === 'collection') { d.replaceChildren(...collectionDetail(e)); return; }
-    const facts = [[t('runtime'), e.runtime], ...episodeFacts(e), [t('director'), e.director], [t('actors'), e.actors],
+    const facts = [[t('runtime'), e.runtime], ...episodeFacts(e), [t('director'), peopleLinks(e.director)], [t('actors'), peopleLinks(e.actors)],
       [t('country'), e.countryList.map(countryName).join(state.lang === 'fa' ? '، ' : ', '), 'fact-country'], [t('rated'), e.rated], [t('awards'), e.awards]].filter(([, v]) => v);
     const flags = flagsOf(e);
     const folder = e.locations.find((l) => l.online && !l.missing);
@@ -1860,6 +1884,7 @@
           imdbLink) : null),
       h('div', { class: 'detail-body' }, ...[
         flags.length ? h('ul', { class: 'flags' }, flags.map((f) => h('li', { class: f.cls }, f.text))) : null,
+        e.attention === 'guess' && e.locations[0]?.folderName ? h('p', { class: 'guess-from', dir: 'auto' }, t('guess_folder', { name: e.locations[0].folderName })) : null,
         e.attention === 'guess' ? h('button', { type: 'button', class: 'btn confirm-btn', onclick: async () => { if ((await api.confirmGuess(e.key)).ok) await refresh(true); } }, icon('check'), t('confirm_guess')) : null,
         h('div', { class: 'hero-actions' }, cartButton(e), h('button', {
           type: 'button', class: 'btn', disabled: !folder, title: folderBlocked,
@@ -1868,7 +1893,13 @@
             if (!result.ok) setStatus(errText(result.error));
           },
         }, icon('folder'), t('open_folder'))),
-        e.manual ? h('div', { class: 'hero-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => openManual(e) }, icon('tag'), t('manual_edit'))) : null,
+        e.manual ? h('div', { class: 'hero-actions' },
+          h('button', { type: 'button', class: 'btn', onclick: () => openManual(e) }, icon('tag'), t('manual_edit')),
+          // an entry typed by hand can still be filled from a link: the same Online Info Fix as every other title
+          h('button', {
+            type: 'button', class: 'btn',
+            onclick: () => { const f = document.querySelector('#detail .fix'); if (f) f.open = true; const i = f?.querySelector('.fix-input'); i?.scrollIntoView({ block: 'center' }); i?.focus(); },
+          }, icon('search'), t('online_info_fix'))) : null,
         h('div', { class: 'detail-editors' }, myTagsSection(e), persianNameSection(e)),
         qualitySection(e),
         playlistSection(e),
@@ -1907,6 +1938,27 @@
         }, t('remove'))))
       : [h('li', { class: 'none' }, t('no_folders'))]));
     renderEmpty();
+    await renderGroups();
+  }
+
+  // folders the owner marked "several titles inside": listed so the mark can be taken off
+  async function renderGroups() {
+    const groups = await api.getGroupFolders();
+    $('groups').replaceChildren(...groups.map((g) => h('li', { class: 'root' },
+      h('span', { class: 'rpath' }, `${g.driveLabel} `, h('span', { class: 'path', dir: 'ltr' }, `/${g.relPath}`), h('span', { class: 'tag' }, t('group_tag'))),
+      h('button', {
+        type: 'button', class: 'btn',
+        onclick: async () => { await api.removeGroupFolder(g.id); await runScan(); },
+      }, t('group_unmark')))));
+  }
+
+  // What happened when the owner added a folder again, in plain words: items that came back, new ones, or why nothing changed.
+  function addReport({ restored = 0, present = 0, added = 0 }) {
+    const parts = [];
+    if (restored) parts.push(t('add_restored', { n: restored }));
+    if (added) parts.push(t('add_new', { n: added }));
+    if (!parts.length) parts.push(present ? t('add_nothing_new', { n: present }) : t('add_nothing_found'));
+    return parts.join(' ');
   }
 
   // ---- actions ---------------------------------------------------------
@@ -1921,8 +1973,25 @@
     if (!p) return;
     const r = await api.addRoot(p, single);
     $('rail-msg').textContent = r.ok ? '' : errText(r.error);
-    if (r.ok) { $('root-path').value = ''; await renderRoots(); }
+    if (!r.ok) return;
+    $('root-path').value = '';
+    await renderRoots();
+    if (r.existing) { // the folder was already in the archive: look again, so removed items return and new ones appear
+      const s = await runScan();
+      $('rail-msg').textContent = addReport({ restored: r.restored, present: r.present, added: s?.added ?? 0 });
+    }
   }
+  // a folder with several titles inside (an anime and its films, a trilogy): every subfolder becomes its own title
+  $('add-group').addEventListener('click', async () => {
+    const p = $('root-path').value.trim();
+    if (!p) return;
+    const r = await api.addGroupFolder(p);
+    if (!r.ok) { $('rail-msg').textContent = errText(r.error); return; }
+    $('root-path').value = '';
+    await runScan();
+    await renderRoots();
+    $('rail-msg').textContent = t('group_done');
+  });
   $('add-root').addEventListener('submit', (ev) => { ev.preventDefault(); addRoot(false); });
   $('add-single').addEventListener('click', () => addRoot(true));
 
@@ -1960,10 +2029,10 @@
     const paths = [...ev.dataTransfer.files].map((f) => api.pathOf(f)).filter(Boolean);
     if (!paths.length) return;
     const r = await api.addDropped(paths);
-    if (r.added || r.already) await runScan();
+    const scanned = r.added || r.already ? await runScan() : null;
     const parts = [];
     if (r.added) parts.push(t('drop_done', { added: r.added }));
-    else if (r.already) parts.push(t('drop_already'));
+    else if (r.already) parts.push(addReport({ restored: r.restored, present: r.present, added: scanned?.added ?? 0 }));
     if (r.failed.length) parts.push(t('drop_failed', { error: errText(r.failed[0].error) }));
     setStatus(parts.join(' '));
   });
@@ -2877,6 +2946,10 @@
     setInterval(() => pollCalendar(false), 20000);
     await pollWishes();
     setInterval(pollWishes, 15000);
+    // titles linked to IMDb/MyAnimeList that still have no picture get it in the background: 30 s after launch, then every 10 minutes
+    const fillPosters = async () => { try { if ((await api.fillPosters()).saved) await refresh(true); } catch { /* the next round tries again */ } };
+    setTimeout(fillPosters, 30000);
+    setInterval(fillPosters, 10 * 60 * 1000);
     // a few seconds after launch, so the first screen is not competing with it
     if (state.lang === 'fa' && s.autoTranslate !== false) setTimeout(() => backgroundTranslate(false), 4000);
   })();

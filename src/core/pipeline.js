@@ -1,6 +1,6 @@
 'use strict';
 const { upsertTitle } = require('./titles.js');
-const { searchCached } = require('./cache.js');
+const { searchCached, getCache, putCache } = require('./cache.js');
 const { pickConfident } = require('./match.js');
 const { runEpisodes } = require('./episodes.js');
 const { pool, STOP } = require('./pool.js');
@@ -22,12 +22,45 @@ async function animeOrNull(jikan, title, year) {
 async function backfillPosters(db, deps) {
   const rows = db.prepare('SELECT id, imdb_id, mal_id, poster_url FROM titles WHERE poster_file IS NULL AND poster_url IS NOT NULL').all();
   const save = db.prepare('UPDATE titles SET poster_file = ? WHERE id = ?');
+  let saved = 0;
   await pool(rows, deps.concurrency ?? 1, async (r) => {
-    const file = await deps.savePoster(r.poster_url, r.imdb_id ?? `mal${r.mal_id}`);
+    const file = await deps.savePoster(r.poster_url, r.imdb_id ?? (r.mal_id != null ? `mal${r.mal_id}` : `manual-${r.id}`));
     if (!file) return STOP;
     save.run(file, r.id);
+    saved += 1;
     return undefined;
   });
+  return saved;
+}
+
+const RETRY_MS = 6 * 60 * 60 * 1000;
+
+// The background job (the app calls it every 10 minutes): downloads the posters whose address is stored, then, for titles that have an
+// IMDb or MyAnimeList id but never stored an address (older rows), asks the source for it again. At most `limit` such asks per call and
+// each title at most once per 6 hours, so a title without any poster (OMDb "N/A") does not use the daily OMDb quota. Returns the number saved.
+async function fetchMissingPosters(db, deps, { limit = 5, now = Date.now } = {}) {
+  let saved = await backfillPosters(db, deps);
+  const rows = db.prepare(`SELECT id, imdb_id, mal_id FROM titles
+    WHERE poster_file IS NULL AND poster_url IS NULL AND (imdb_id IS NOT NULL OR mal_id IS NOT NULL) ORDER BY id`).all();
+  let asked = 0;
+  for (const r of rows) {
+    if (asked >= limit) break;
+    const stamp = `poster-try:${r.id}`;
+    const last = getCache(db, stamp);
+    if (last !== undefined && now() - last < RETRY_MS) continue;
+    asked += 1;
+    putCache(db, stamp, now());
+    try {
+      const info = r.imdb_id ? await deps.omdb.byId(r.imdb_id) : await deps.jikan.byId(r.mal_id);
+      if (!info.posterUrl) continue;
+      db.prepare('UPDATE titles SET poster_url = ? WHERE id = ?').run(info.posterUrl, r.id);
+      const file = await deps.savePoster(info.posterUrl, r.imdb_id ?? `mal${r.mal_id}`);
+      if (file) { db.prepare('UPDATE titles SET poster_file = ? WHERE id = ?').run(file, r.id); saved += 1; }
+    } catch (e) {
+      if (STOPS.has(e.kind)) break; // no key, no quota or no network: the next call tries again
+    }
+  }
+  return saved;
 }
 
 async function resolveLocation(db, id, deps) {
@@ -128,4 +161,4 @@ async function runQueue(db, deps, onProgress) {
   return { processed, remaining: ids.length - processed, stoppedBy: stoppedBy ?? eps.stoppedBy, episodes: eps.fetched, detail: stopInfo.detail ?? eps.detail };
 }
 
-module.exports = { resolveLocation, runQueue };
+module.exports = { resolveLocation, runQueue, fetchMissingPosters };
