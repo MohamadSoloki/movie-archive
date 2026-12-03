@@ -816,4 +816,8 @@ table.sales th, table.sales td { text-align: start; padding: 0.35rem 0.5rem; bor
 .person:hover, .person:focus-visible { text-decoration: underline; }
 .guess-from { display: block; margin-block: 0.15rem 0; font-size: 0.78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .detail-body .guess-from { white-space: normal; margin-block: 0 0.5rem; }
-#pl-found .loc { align-items: center; } #pl-found .btn { flex: none; width: auto; }
+#pl-found { margin: 0.4rem 0 0.8rem; }
+#pl-found .loc { grid-template-columns: minmax(0, 1fr) 7.5rem; margin-block-end: 0.4rem; padding-block: 0.55rem; }
+#pl-found .name { overflow-wrap: anywhere; }
+#pl-found .btn { width: 100%; justify-content: center; padding-block: 0.35rem; }
+#pl-found .help { grid-column: 1 / -1; }
