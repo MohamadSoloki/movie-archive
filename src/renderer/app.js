@@ -490,6 +490,7 @@
     $('pl-select').hidden = !lists.length;
     $('pl-form').hidden = plId == null;
     $('pl-copy').hidden = plId == null;
+    $('pl-addbox').hidden = plId == null;
     if (plId == null) { $('pl-items').replaceChildren(h('li', { class: 'help' }, t('pl_empty'))); return; }
     const p = await api.getPlaylist(plId);
     if (!p.ok) return;
@@ -508,6 +509,27 @@
       ...(p.missing ? [h('li', { class: 'help' }, t('pl_missing', { n: p.missing }))] : []));
     $('pl-items').dataset.keys = p.items.map((x) => `${x.key}\t${x.title}`).join('\n');
   }
+  // find a film by typing and put it in the open collection (at the end)
+  let plFindTimer = 0;
+  $('pl-find').addEventListener('input', () => {
+    clearTimeout(plFindTimer);
+    plFindTimer = setTimeout(async () => {
+      const q = $('pl-find').value.trim();
+      if (!q) { $('pl-found').replaceChildren(); return; }
+      const { entries } = await api.getEntries({ light: true, query: q });
+      if ($('pl-find').value.trim() !== q) return; // the owner typed on: this answer is old
+      $('pl-found').replaceChildren(...(entries.length ? entries.slice(0, 8).map((e) => h('li', { class: 'loc' },
+        h('span', { class: 'name', dir: 'auto' }, shownTitle(e), e.year ? h('span', { class: 'year' }, ` ${e.year}`) : null),
+        h('button', {
+          type: 'button', class: 'btn', onclick: async () => {
+            const r = await api.addToPlaylist(plId, [e.key]);
+            if (!r.ok) return plError(r);
+            plMsg(t(r.added ? 'pl_added' : 'pl_already'));
+            if (r.added) await paintPlaylists();
+          },
+        }, icon('check'), t('pl_add_one')))) : [h('li', { class: 'help' }, t('no_results'))]));
+    }, 250);
+  });
   async function openPlaylists(id = plId) {
     plMsg();
     await paintPlaylists(id);
@@ -553,7 +575,7 @@
   });
   $('pl-picker-x').addEventListener('click', () => $('pl-picker-dlg').close());
 
-  async function openPlaylistPicker(entry) {
+  async function openPlaylistPicker(entry, keys = [entry.key]) {
     const dlg = $('pl-picker-dlg');
     const form = $('pl-picker-form');
     const submit = $('pl-picker-add');
@@ -575,12 +597,12 @@
       const radios = Array.from(choices.querySelectorAll('input'));
       radios.forEach((radio) => { radio.disabled = true; });
       try {
-        const result = await api.addToPlaylist(Number(id), [entry.key]);
+        const result = await api.addToPlaylist(Number(id), keys);
         if (result.ok && result.added) {
           if (active()) dlg.close();
-          setStatus(t('pl_added'));
+          setStatus(keys.length > 1 ? t('pl_added_n', { n: result.added }) : t('pl_added'));
         } else if (active()) {
-          note.textContent = t(result.ok ? 'pl_already' : `pl_err_${result.error}`);
+          note.textContent = t(result.ok ? (keys.length > 1 ? 'pl_already_n' : 'pl_already') : `pl_err_${result.error}`);
         }
       } catch {
         if (active()) note.textContent = t('pl_picker_save_failed');
@@ -647,6 +669,7 @@
       [t('menu_details'), 'film', showDetail],
       !isCol ? [t('open_folder'), 'folder', async () => { const r = await api.openLocation(loc.id); if (!r.ok) setStatus(errText(r.error)); }, !loc] : null,
       [t(inCart(key) ? 'copy_remove' : 'copy_add'), 'layers', () => toggleCart(key, e.title)],
+      [t('pl_add'), 'check', () => openPlaylistPicker(e)],
       !isCol && e.attention === 'guess' ? [t('confirm_guess'), 'check', async () => { const r = await api.confirmGuess(key); if (r.ok) await refresh(true); }] : null,
       !isCol && full?.manual ? [t('menu_edit_info'), 'film', () => openManual(full)] : null,
       !isCol ? [t('menu_edit_name'), 'tag', () => focusIn('.persian-name-input')] : null,
@@ -1170,7 +1193,7 @@
     $('sel-count').textContent = t('select_n', { n: state.picked.size });
     const all = state.picked.size > 0 && state.picked.size === state.entries.length;
     $('sel-all').textContent = all ? t('select_none') : t('select_all', { n: state.entries.length });
-    for (const id of ['sel-tag-add', 'sel-tag-remove', 'sel-copy', 'sel-hide']) $(id).disabled = !state.picked.size;
+    for (const id of ['sel-tag-add', 'sel-tag-remove', 'sel-pl', 'sel-copy', 'sel-hide']) $(id).disabled = !state.picked.size;
   }
 
   function setSelecting(on) {
@@ -2114,6 +2137,7 @@
   $('sel-done').addEventListener('click', () => setSelecting(false));
   $('sel-all').addEventListener('click', pickAll);
   $('sel-hide').addEventListener('click', hidePicked);
+  $('sel-pl').addEventListener('click', () => { if (state.picked.size) openPlaylistPicker({ title: t('select_n', { n: state.picked.size }) }, [...state.picked]); });
   $('sel-tag-add').addEventListener('click', () => tagPicked(false));
   $('sel-tag-remove').addEventListener('click', () => tagPicked(true));
   $('sel-tag').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); tagPicked(false); } });

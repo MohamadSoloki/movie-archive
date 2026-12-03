@@ -816,3 +816,4 @@ table.sales th, table.sales td { text-align: start; padding: 0.35rem 0.5rem; bor
 .person:hover, .person:focus-visible { text-decoration: underline; }
 .guess-from { display: block; margin-block: 0.15rem 0; font-size: 0.78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .detail-body .guess-from { white-space: normal; margin-block: 0 0.5rem; }
+#pl-found .loc { align-items: center; } #pl-found .btn { flex: none; width: auto; }

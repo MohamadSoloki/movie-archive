@@ -147,6 +147,11 @@
           <button id="pl-delete" type="button" class="btn danger" data-i18n="pl_delete"></button>
         </div>
       </form>
+      <div id="pl-addbox" hidden>
+        <label for="pl-find" data-i18n="pl_find"></label>
+        <input id="pl-find" type="search" dir="auto" autocomplete="off" data-i18n-placeholder="pl_find_placeholder">
+        <ul id="pl-found" class="plain"></ul>
+      </div>
       <p id="pl-msg" class="msg" role="alert"></p>
       <ol id="pl-items" class="plain pl-items"></ol>
       <div class="row"><button id="pl-copy" type="button" class="btn" data-i18n="pl_copy_all" hidden></button></div>
@@ -562,6 +567,7 @@
     <input id="sel-tag" type="text" maxlength="30" list="tag-suggest" autocomplete="off" data-i18n-placeholder="sel_tag_placeholder" aria-label="tag">
     <button id="sel-tag-add" type="button" class="btn" data-i18n="sel_tag_add"></button>
     <button id="sel-tag-remove" type="button" class="btn" data-i18n="sel_tag_remove"></button>
+    <button id="sel-pl" type="button" class="btn" data-i18n="pl_add"></button>
     <button id="sel-copy" type="button" class="btn primary" data-i18n="sel_to_copy"></button>
     <button id="sel-hide" type="button" class="btn danger" data-i18n="sel_hide"></button>
     <button id="sel-done" type="button" class="btn ghost" data-i18n="sel_done"></button>
