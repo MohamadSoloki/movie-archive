@@ -2886,8 +2886,11 @@
   $('translate-now').addEventListener('click', () => backgroundTranslate(true));
 
   // phone catalog: starts and stops at once (it is not part of the Save button); shows the address and a QR code to scan
+  let phoneUrlShown = null;
   async function paintPhone(note = '') {
     const info = await api.getCatalogInfo();
+    phoneUrlShown = info.url ?? null;
+    if (!note && info.offline) note = t('phone_no_network');
     $('phone-toggle').textContent = t(info.running ? 'phone_stop' : 'phone_start');
     $('phone-box').hidden = !info.running;
     const link = $('phone-url');
@@ -2925,6 +2928,12 @@
     $('phone-note').textContent = t('phone_open_error');
     $('phone-note').hidden = false;
   }
+  // the computer may join another network while the dialog is open: the address and the QR follow it
+  setInterval(async () => {
+    if (!$('settings-dlg').open || $('phone-box').hidden) return;
+    const info = await api.getCatalogInfo();
+    if ((info.url ?? null) !== phoneUrlShown) paintPhone();
+  }, 4000);
   $('phone-url').addEventListener('click', openPhoneLink);
   $('phone-url').addEventListener('auxclick', (event) => { if (event.button === 1) openPhoneLink(event); });
 

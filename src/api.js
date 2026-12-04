@@ -743,8 +743,9 @@ function createApi({
     },
     clock,
   });
-  let catalogUrl = null;
   let catalogPortNow = 0;
+  // The address is read from the network cards every time it is asked for, never kept: the computer may join another Wi-Fi after the catalog started
+  const catalogUrlNow = () => (catalogServer.running ? `http://${lanAddress()}:${catalogPortNow}` : null);
 
   // the internet part of the catalog info: the tunnel's state and, when it is on, its address with a QR
   async function internetInfo() {
@@ -752,10 +753,11 @@ function createApi({
     return { state: s.state, url: s.url, qr: s.url ? await qr(s.url) : null, error: s.error };
   }
   async function catalogInfo() {
-    if (!catalogServer.running || !catalogUrl) return { running: false };
+    const catalogUrl = catalogUrlNow();
+    if (!catalogUrl) return { running: false };
     // other addresses of this computer, for when the first one is a VPN / virtual adapter the phone cannot reach
     const urls = lanCandidates().map((c) => `http://${c.address}:${catalogPortNow}`).filter((u) => u !== catalogUrl);
-    return { running: true, url: catalogUrl, urls, qr: await qr(catalogUrl), internet: await internetInfo() };
+    return { running: true, url: catalogUrl, urls, offline: !urls.length && catalogUrl.startsWith('http://127.0.0.1:'), qr: await qr(catalogUrl), internet: await internetInfo() };
   }
 
   // The AI menu (owner only): the typed turns [{role, content}] go to a chat model that looks things up in the archive through one search tool.
@@ -1641,14 +1643,14 @@ function createApi({
     },
     getCatalogCode: catalogCode.current,
     async openCatalogPage() {
-      if (!catalogServer.running || !catalogUrl) return { ok: false };
+      const catalogUrl = catalogUrlNow();
+      if (!catalogUrl) return { ok: false };
       await openExternal(catalogUrl);
       return { ok: true };
     },
     async startCatalog() {
       try {
         const { port } = await catalogServer.start(getSetting(db, 'catalogPort'));
-        catalogUrl = `http://${lanAddress()}:${port}`;
         catalogPortNow = port;
       } catch (e) {
         return { ok: false, error: e.code === 'EADDRINUSE' ? 'port_busy' : 'start_failed' };
@@ -1672,7 +1674,6 @@ function createApi({
       await tunnel.stop();
       setSetting(db, 'phoneInternet', false);
       await catalogServer.stop();
-      catalogUrl = null;
       setSetting(db, 'phoneCatalog', false);
       return { ok: true };
     },
