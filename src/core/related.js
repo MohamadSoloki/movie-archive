@@ -4,6 +4,9 @@
 // Similar films (similar.js) are a different list: same taste, not the same story.
 const ROMAN = new Set(['ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix']);
 const PART = new Set(['part', 'chapter', 'vol', 'volume', 'episode']);
+// A shared folder only links films when it looks like a franchise folder: a category folder ("Series", "Movies") holds everything and
+// would make every title related to every other. Series never link by folder (their name decides); a movie folder must be small.
+const MAX_FOLDER_GROUP = 8;
 const MIN_PREFIX = 4; // a shorter name ("Up") only matches an identical name, never a title that merely starts with it
 
 // "Terminator 2: Judgment Day" → "terminator"; "Rocky IV" → "rocky"; "The Terminator" → "terminator"
@@ -30,7 +33,8 @@ function sameSeries(a, b) {
 
 function relatedTo(base, entries) {
   const key = franchiseKey(base.title);
-  const mine = folders(base);
+  const peers = entries.filter((e) => e.status === 'matched' && e.kind === base.kind);
+  const mine = new Set(base.kind === 'series' ? [] : [...folders(base)].filter((c) => peers.filter((e) => folders(e).has(c)).length <= MAX_FOLDER_GROUP));
   const out = [];
   for (const e of entries) {
     if (e.key === base.key || e.status !== 'matched' || e.kind !== base.kind) continue;
@@ -61,7 +65,10 @@ function relatedMap(entries) {
     links.get(a.key).set(b.key, b);
   };
   for (const group of byName.values()) for (const a of group) for (const b of group) link(a, b);
-  for (const group of byFolder.values()) for (const a of group) for (const b of group) link(a, b);
+  for (const group of byFolder.values()) {
+    if (group.length > MAX_FOLDER_GROUP || group[0].kind === 'series') continue;
+    for (const a of group) for (const b of group) link(a, b);
+  }
   for (const e of films) {
     const words = keyOf.get(e.key).split(' ');
     for (let n = 1; n < words.length; n += 1) { // a shorter name that is the start of this one
