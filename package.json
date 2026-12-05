@@ -28,6 +28,9 @@
     "win": {
       "target": "nsis"
     },
+    "nsis": {
+      "include": "build/installer.nsh"
+    },
     "portable": {
       "artifactName": "Movie-Archive-Portable.${ext}"
     },
