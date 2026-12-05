@@ -106,6 +106,8 @@ input, textarea, select { width: 100%; font: inherit; padding: 0.65rem 0.8rem; m
 .film { content-visibility: auto; contain-intrinsic-block-size: auto 325px; }
 .film .img { position: relative; aspect-ratio: 2 / 3; overflow: hidden; background: var(--wash); display: grid; place-items: center; text-align: center; color: var(--accent); }
 .film .rating { position: absolute; bottom: .45rem; inset-inline-end: .45rem; background: #17283bf2; color: #ffe2a5; font: 700 .86rem/1.5 "Vazirmatn",sans-serif; padding: .12rem .46rem; border-radius: .3rem; }
+.film .qtags { position: absolute; top: .45rem; inset-inline-end: .45rem; display: flex; flex-direction: column; align-items: flex-end; gap: .25rem; max-width: calc(100% - .9rem); }
+.film .qtag { background: #17283bf2; color: #ffe2a5; font: 700 .86rem/1.5 "Vazirmatn",sans-serif; padding: .12rem .46rem; border-radius: .3rem; white-space: nowrap; }
 span.card-poster { display: grid; place-items: center; padding: 1rem; border-block: .45rem double var(--line); font-weight: 700; }
 .film img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .film .body { padding: .65rem; display: flex; flex-direction: column; gap: .25rem; flex: 1; }
@@ -470,8 +472,8 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
       var on = !!chosen[f.k];
       var title = f.t || f.f;
       var subtitle = f.f && f.f !== title ? f.f : '';
-      var tags = f.b.map(function (b) { return T.badge[b] || b; });
-      if (f.s) tags.unshift(formatNumber(f.s) + ' ' + T.seasons);
+      var tags = [];
+      if (f.s) tags.push(formatNumber(f.s) + ' ' + T.seasons);
       var meta = [f.y].concat(tags).filter(Boolean).map(function (value) { return el('bdi', { dir: 'auto' }, [String(value)]); });
       var primaryGenres = f.g.slice(0, 2).join(' · ');
       var pick = el('button', { type: 'button', 'aria-pressed': String(on), 'aria-label': (on ? T.picked : T.pick) + ' · ' + title }, [on ? T.picked : T.pick]);
@@ -489,7 +491,8 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
       pick.id = 'pick-' + f.k;
       var card = el('div', { 'class': 'film' + (on ? ' on' : '') }, [
         detailLink(f, { class: 'img', 'aria-label': title, tabindex: '-1' }, [poster(f, 'card-poster', true),
-          f.r ? el('span', { class: 'rating', dir: 'ltr' }, ['★ ' + f.r]) : '']),
+          f.r ? el('span', { class: 'rating', dir: 'ltr' }, ['★ ' + f.r]) : '',
+          f.b.length ? el('span', { class: 'qtags' }, f.b.map(function (b) { return el('span', { class: 'qtag' }, [T.badge[b] || b]); })) : '']),
         el('div', { class: 'body' }, [detailLink(f, { class: 'title-link', id: 'title-' + f.k }, [
           el('b', { dir: 'auto' }, [title]),
         ]), subtitle ? el('small', { dir: 'auto', class: 'subtitle' }, [subtitle]) : '', el('small', { class: 'meta' }, meta),

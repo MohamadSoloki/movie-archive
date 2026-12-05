@@ -260,7 +260,7 @@
   function card(e) {
     const mine = e.tags.map((g) => h('span', { class: 'mine', dir: 'auto' }, icon('tag'), g));
     const genres = e.genres.map((g) => h('span', {}, genreName(g)));
-    const marks = (e.badges || []).map((b) => h('span', { class: `qb q-${b}` }, t(`qb_${b}`)));
+    const marks = (e.badges || []).map((b) => h('span', { class: `qchip q-${b}` }, t(`qb_${b}`)));
     return h('button', {
       class: `card a-${e.attention}${state.selected === e.key ? ' sel' : ''}${state.picked.has(e.key) ? ' picked' : ''}`,
       type: 'button',
@@ -269,13 +269,14 @@
     },
     frame(e,
       e.rating ? rateChip(e.rating) : null,
+      marks.length ? h('span', { class: 'qchips' }, ...marks) : null,
       inCart(e.key) ? h('span', { class: 'cart-mark' }, icon('check')) : null,
       state.picked.has(e.key) ? h('span', { class: 'pick-mark' }, icon('check')) : null,
       e.kind === 'collection' ? h('span', { class: 'stack' }, icon('layers'), t('collection_n', { n: e.members })) : null),
     h('span', { class: 'info' },
       h('span', { class: 'title-row' }, dotOf(e), h('span', { class: 'name', dir: 'auto' }, shownTitle(e)), e.attention === 'guess' ? confirmTick(e) : null),
       e.attention === 'guess' && e.folder ? h('span', { class: 'guess-from', dir: 'auto', title: e.folder }, t('guess_folder', { name: e.folder })) : null,
-      e.year || genres.length || mine.length || marks.length ? h('span', { class: 'meta' }, e.year ? h('span', { class: 'year' }, String(e.year)) : null, ...marks, ...mine, ...genres) : null));
+      e.year || genres.length || mine.length ? h('span', { class: 'meta' }, e.year ? h('span', { class: 'year' }, String(e.year)) : null, ...mine, ...genres) : null));
   }
 
   // ---- AI menu: saved chats, each with its own messages; the model answers from the archive only ----
