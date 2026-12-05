@@ -13,7 +13,7 @@ const clean = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, m
  * The phone catalog: a small read-only web server for the shop's local network. Customers browse the film list on their
  * phone and send back the list they want. No file path, drive or folder name ever leaves it; sent lists only reach `submit`.
  */
-function createCatalogServer({ films, posterFile, known, submit, unchangedReceipt = () => null, checkWishCode = () => null, info = () => ({ prices: {}, shop: '' }), seasons = () => null, detail = () => null, font = () => null, viaTunnel = () => false, clock = Date.now }) {
+function createCatalogServer({ films, posterFile, known, submit, unchangedReceipt = () => null, checkWishCode = () => null, info = () => ({ prices: {}, shop: '' }), seasons = () => null, detail = () => null, font = () => null, viaTunnel = () => false, renderClientAddress = () => null, clock = Date.now }) {
   let server = null;
   const sent = new Map(); // address -> times of its recent lists
 
@@ -23,7 +23,7 @@ function createCatalogServer({ films, posterFile, known, submit, unchangedReceip
   const addressOf = (req) => {
     const peer = req.socket.remoteAddress;
     const real = viaTunnel() && LOOPBACK.has(peer) ? String(req.headers['cf-connecting-ip'] ?? '').trim().slice(0, 64) : '';
-    return real || peer;
+    return renderClientAddress(req) || real || peer;
   };
 
   // `what` names the allowance (per address)

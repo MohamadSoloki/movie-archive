@@ -20,7 +20,7 @@ const { lightOf, badgesOf } = require('./core/library.js');
 const { createCatalogServer } = require('./core/catalog-server.js');
 const { createCatalogCode, rotationMinutes } = require('./core/catalog-code.js');
 const { catalogDetail } = require('./core/catalog-details.js');
-const { createTunnel } = require('./core/tunnel.js');
+const { createRenderTunnel } = require('./core/render-tunnel.js');
 const tags = require('./core/tags.js');
 const transfer = require('./core/transfer.js');
 const { createCalendar, isEnded } = require('./core/calendar.js');
@@ -106,7 +106,7 @@ function createApi({
   openPath = async () => '', openExternal = async () => {},
   updater = { check: async () => ({ state: 'dev' }), download: async () => ({ state: 'dev' }), install() {} },
   concurrency = 5, translatePause = 700, now = () => Date.now(), clock = () => Date.now(), version = '',
-  qr = defaultQr, lanAddress = defaultLanAddress, tunnel = createTunnel({ dir: path.join(userDataDir, 'bin') }),
+  qr = defaultQr, lanAddress = defaultLanAddress, tunnel = createRenderTunnel(),
   freeSpace = (dir) => { try { const s = fs.statfsSync(dir); return s.bavail * s.bsize; } catch { return Infinity; } },
 }) {
   const search = createSearch(db);
@@ -708,7 +708,7 @@ function createApi({
   });
   const catalogServer = createCatalogServer({
     checkWishCode: catalogCode.check,
-    viaTunnel: () => tunnel.status().state === 'on',
+    renderClientAddress: (req) => tunnel.renderClientAddress?.(req),
     films: (lang) => {
       const list = publicTitles();
       const rel = relatedMap(list);
@@ -1659,7 +1659,7 @@ function createApi({
       setSetting(db, 'phoneCatalog', true);
       return { ok: true, ...(await catalogInfo()) };
     },
-    // reachable from a customer's own mobile data: a public https address (Cloudflare quick tunnel) that forwards to the catalog
+    // reachable from a customer's own mobile data: a public HTTPS address on Render that forwards to the catalog
     async startInternet() {
       if (!catalogServer.running) return { ok: false, error: 'catalog_off' };
       const r = await tunnel.start(catalogPortNow);

@@ -5,6 +5,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
+    "start:render": "node src/render-relay.js",
     "dist": "electron-builder --win",
     "dist:portable": "electron-builder --win portable --publish never --config.directories.output=dist/portable",
     "data:portable": "node scripts/portable-data.js"

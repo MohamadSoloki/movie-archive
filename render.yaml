@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: movie-archive-catalog
+    runtime: node
+    branch: Render
+    plan: free
+    buildCommand: node --check src/render-relay.js
+    startCommand: npm run start:render
+    healthCheckPath: /healthz
+    envVars:
+      - key: SKIP_INSTALL_DEPS
+        value: 'true'
+      - key: MOVIE_ARCHIVE_RENDER_TOKEN
+        generateValue: true
