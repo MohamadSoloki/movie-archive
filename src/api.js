@@ -1643,8 +1643,8 @@ function createApi({
     },
     getCatalogCode: catalogCode.current,
     refreshCatalogCode: catalogCode.rotate,
-    async openCatalogPage() {
-      const catalogUrl = catalogUrlNow();
+    async openCatalogPage(destination = 'local') {
+      const catalogUrl = destination === 'internet' ? tunnel.status().url : catalogUrlNow();
       if (!catalogUrl) return { ok: false };
       await openExternal(catalogUrl);
       return { ok: true };

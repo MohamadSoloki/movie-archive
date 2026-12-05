@@ -2914,19 +2914,28 @@
     $('internet-toggle').textContent = t(net.state === 'on' ? 'internet_stop' : 'internet_start');
     $('internet-toggle').disabled = net.state === 'starting';
     $('internet-qr-box').hidden = net.state !== 'on';
-    if (net.state === 'on') { $('internet-qr').src = net.qr; $('internet-url').textContent = net.url; }
+    const internetLink = $('internet-url');
+    internetLink.textContent = net.url ?? '';
+    if (net.state === 'on' && net.url) {
+      $('internet-qr').src = net.qr;
+      internetLink.href = net.url;
+    } else {
+      internetLink.removeAttribute('href');
+    }
     $('internet-note').hidden = !(net.state === 'error' || net.state === 'starting');
     $('internet-note').textContent = net.state === 'error' ? t(`internet_err_${net.error}`) : t('internet_starting');
   }
-  async function openPhoneLink(event) {
+  async function openCatalogLink(event) {
     event.preventDefault();
+    const internet = event.currentTarget.id === 'internet-url';
     try {
-      if ((await api.openCatalogPage()).ok) return;
+      if ((await api.openCatalogPage(internet ? 'internet' : 'local')).ok) return;
     } catch {
       // Report IPC or browser-launch errors in the catalog settings.
     }
-    $('phone-note').textContent = t('phone_open_error');
-    $('phone-note').hidden = false;
+    const note = $(internet ? 'internet-note' : 'phone-note');
+    note.textContent = t('phone_open_error');
+    note.hidden = false;
   }
   // the computer may join another network while the dialog is open: the address and the QR follow it
   setInterval(async () => {
@@ -2934,8 +2943,10 @@
     const info = await api.getCatalogInfo();
     if ((info.url ?? null) !== phoneUrlShown) paintPhone();
   }, 4000);
-  $('phone-url').addEventListener('click', openPhoneLink);
-  $('phone-url').addEventListener('auxclick', (event) => { if (event.button === 1) openPhoneLink(event); });
+  for (const id of ['phone-url', 'internet-url']) {
+    $(id).addEventListener('click', openCatalogLink);
+    $(id).addEventListener('auxclick', (event) => { if (event.button === 1) openCatalogLink(event); });
+  }
 
   function showRenderNote(message, error = false) {
     const note = $('render-note');
