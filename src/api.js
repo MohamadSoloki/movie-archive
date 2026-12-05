@@ -1663,7 +1663,7 @@ function createApi({
     async startInternet() {
       if (!catalogServer.running) return { ok: false, error: 'catalog_off' };
       const r = await tunnel.start(catalogPortNow);
-      setSetting(db, 'phoneInternet', !!r.ok);
+      if (r.ok) setSetting(db, 'phoneInternet', true);
       return r.ok ? { ok: true, internet: await internetInfo() } : { ok: false, error: r.error, internet: await internetInfo() };
     },
     async stopInternet() {

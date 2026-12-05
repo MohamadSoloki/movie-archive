@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, protocol, net, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, dialog, shell, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -7,6 +7,7 @@ const { openDb } = require('./core/db.js');
 const { createApi } = require('./api.js');
 const { createRenderTunnel } = require('./core/render-tunnel.js');
 const { createUpdater } = require('./updater.js');
+const RENDER_URL = 'https://movie-archive-catalog.onrender.com';
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'poster', privileges: { standard: true, secure: true, supportFetchAPI: true } },
@@ -37,12 +38,32 @@ app.on('second-instance', () => {
   win.focus();
 });
 
-app.whenReady().then(() => {
+async function renderEncryptionAvailable() {
+  return await safeStorage.isAsyncEncryptionAvailable()
+    && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text');
+}
+
+app.whenReady().then(async () => {
   if (!primary) return;
   const userData = app.getPath('userData');
   fs.mkdirSync(userData, { recursive: true });
+  const tokenFile = path.join(userData, 'render-token.enc');
+  let savedToken;
+  try {
+    const encrypted = await fs.promises.readFile(tokenFile);
+    if (await renderEncryptionAvailable()) {
+      const decrypted = await safeStorage.decryptStringAsync(encrypted);
+      if (!decrypted.isTemporarilyUnavailable) savedToken = decrypted.result;
+    }
+  } catch { /* a missing or unreadable token can be replaced in Settings */ }
+  const tunnel = createRenderTunnel({
+    relayFetch: (url, options) => net.fetch(url, options),
+    getCredentials: () => savedToken
+      ? { url: RENDER_URL, token: savedToken }
+      : { url: process.env.MOVIE_ARCHIVE_RENDER_URL || RENDER_URL, token: process.env.MOVIE_ARCHIVE_RENDER_TOKEN },
+  });
   const api = createApi({
-    tunnel: createRenderTunnel({ relayFetch: (url, options) => net.fetch(url, options) }),
+    tunnel,
     db: openDb(path.join(userData, 'archive.db')), userDataDir: userData,
     openPath: (p) => shell.openPath(p), openExternal: (u) => shell.openExternal(u),
     updater: createUpdater({ isPackaged: app.isPackaged && !portableDir }), version: require('../package.json').version,
@@ -85,6 +106,50 @@ app.whenReady().then(() => {
     // spellcheck off: it would load a dictionary into memory for a window with one search box
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
+  const settingsPage = path.join(__dirname, 'renderer', 'index.html');
+  const fromDesktop = (event) => event.sender === win.webContents
+    && event.senderFrame?.parent === null
+    && event.senderFrame.url === pathToFileURL(settingsPage).href;
+  ipcMain.handle('render:token-status', (event) => fromDesktop(event) && Boolean(savedToken));
+  let savingRenderToken = false;
+  ipcMain.handle('render:save-token', async (event, input) => {
+    if (!fromDesktop(event) || savingRenderToken) return { ok: false, error: 'render_save' };
+    const token = typeof input === 'string' ? input.trim() : '';
+    if (!/^[!-~]{32,512}$/.test(token)) return { ok: false, error: 'render_format' };
+    savingRenderToken = true;
+    let saved = false;
+    try {
+      let response;
+      try {
+        response = await net.fetch(RENDER_URL + '/__render/ready', {
+          method: 'POST', redirect: 'error', headers: { authorization: 'Bearer ' + token },
+          signal: AbortSignal.timeout(75_000),
+        });
+        await response.body?.cancel();
+      } catch {
+        return { ok: false, error: 'render_connection' };
+      }
+      if (response.status !== 204) {
+        return { ok: false, error: response.status === 401 ? 'render_auth' : 'render_connection' };
+      }
+      if (!(await renderEncryptionAvailable())) return { ok: false, error: 'render_save' };
+      const encrypted = await safeStorage.encryptStringAsync(token);
+      const temporary = tokenFile + '.tmp';
+      await fs.promises.writeFile(temporary, encrypted, { mode: 0o600 });
+      await fs.promises.rename(temporary, tokenFile);
+      savedToken = token;
+      saved = true;
+      const catalog = await api.startCatalog();
+      if (!catalog.ok) return { ok: false, saved: true, catalogError: catalog.error };
+      await tunnel.stop();
+      const connected = await api.startInternet();
+      return { ok: connected.ok, saved: true, error: connected.error };
+    } catch {
+      return { ok: false, saved, error: saved ? 'render_connection' : 'render_save' };
+    } finally {
+      savingRenderToken = false;
+    }
+  });
   ipcMain.handle('report:save-delivery-pdf', async (event) => {
     if (event.sender !== win.webContents || event.senderFrame?.parent !== null) return { status: 'error' };
     try {
@@ -102,7 +167,7 @@ app.whenReady().then(() => {
     }
   });
   win.setMenuBarVisibility(false);
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.loadFile(settingsPage);
 });
 
 app.on('window-all-closed', () => app.quit());

@@ -20,10 +20,10 @@ function renderOrigin(value) {
 function createRenderTunnel({
   url = process.env.MOVIE_ARCHIVE_RENDER_URL,
   token = process.env.MOVIE_ARCHIVE_RENDER_TOKEN,
+  getCredentials = () => ({ url, token }),
   fetch = globalThis.fetch,
   relayFetch = fetch,
 } = {}) {
-  const base = renderOrigin(url);
   const localKey = randomBytes(32).toString('hex');
   let session = null;
   let lastHealthy = 0;
@@ -34,9 +34,9 @@ function createRenderTunnel({
     return isIP(String(ip ?? '')) ? ip : null;
   }
   async function relay(path, current, options = {}) {
-    return relayFetch(base + path, {
+    return relayFetch(current.base + path, {
       method: 'POST', redirect: 'error', body: options.body,
-      headers: { authorization: 'Bearer ' + token, ...options.headers },
+      headers: { authorization: 'Bearer ' + current.token, ...options.headers },
       signal: AbortSignal.any([current.signal, AbortSignal.timeout(options.timeout ?? 8_000)]),
     });
   }
@@ -97,13 +97,17 @@ function createRenderTunnel({
     renderClientAddress,
     async start(port) {
       if (session && state.state === 'starting') return { ok: false, error: 'render_connection' };
-      if (session && Date.now() - lastHealthy <= 25_000) return { ok: true, url: base };
+      if (session && Date.now() - lastHealthy <= 25_000) return { ok: true, url: session.base };
       session?.abort();
-      if (!base || typeof token !== 'string' || token.length < 32) {
+      session = null;
+      const credentials = getCredentials();
+      const base = renderOrigin(credentials.url);
+      if (!base || typeof credentials.token !== 'string' || credentials.token.length < 32) {
         state = { state: 'error', url: null, error: 'render_config' };
         return { ok: false, error: state.error };
       }
-      const current = new AbortController();
+      const controller = new AbortController();
+      const current = { base, token: credentials.token, signal: controller.signal, abort: () => controller.abort() };
       session = current;
       state = { state: 'starting', url: null, error: null };
       try {
