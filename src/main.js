@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { openDb } = require('./core/db.js');
 const { createApi } = require('./api.js');
+const { createRenderTunnel } = require('./core/render-tunnel.js');
 const { createUpdater } = require('./updater.js');
 
 protocol.registerSchemesAsPrivileged([
@@ -41,6 +42,7 @@ app.whenReady().then(() => {
   const userData = app.getPath('userData');
   fs.mkdirSync(userData, { recursive: true });
   const api = createApi({
+    tunnel: createRenderTunnel({ relayFetch: (url, options) => net.fetch(url, options) }),
     db: openDb(path.join(userData, 'archive.db')), userDataDir: userData,
     openPath: (p) => shell.openPath(p), openExternal: (u) => shell.openExternal(u),
     updater: createUpdater({ isPackaged: app.isPackaged && !portableDir }), version: require('../package.json').version,

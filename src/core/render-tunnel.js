@@ -21,6 +21,7 @@ function createRenderTunnel({
   url = process.env.MOVIE_ARCHIVE_RENDER_URL,
   token = process.env.MOVIE_ARCHIVE_RENDER_TOKEN,
   fetch = globalThis.fetch,
+  relayFetch = fetch,
 } = {}) {
   const base = renderOrigin(url);
   const localKey = randomBytes(32).toString('hex');
@@ -33,7 +34,7 @@ function createRenderTunnel({
     return isIP(String(ip ?? '')) ? ip : null;
   }
   async function relay(path, current, options = {}) {
-    return fetch(base + path, {
+    return relayFetch(base + path, {
       method: 'POST', redirect: 'error', body: options.body,
       headers: { authorization: 'Bearer ' + token, ...options.headers },
       signal: AbortSignal.any([current.signal, AbortSignal.timeout(options.timeout ?? 8_000)]),
