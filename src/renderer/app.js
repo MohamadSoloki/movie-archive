@@ -2934,19 +2934,28 @@
     $('internet-toggle').textContent = t(net.state === 'on' ? 'internet_stop' : 'internet_start');
     $('internet-toggle').disabled = net.state === 'starting';
     $('internet-qr-box').hidden = net.state !== 'on';
-    if (net.state === 'on') { $('internet-qr').src = net.qr; $('internet-url').textContent = net.url; }
+    const internetLink = $('internet-url');
+    internetLink.textContent = net.url ?? '';
+    if (net.state === 'on' && net.url) {
+      $('internet-qr').src = net.qr;
+      internetLink.href = net.url;
+    } else {
+      internetLink.removeAttribute('href');
+    }
     $('internet-note').hidden = !(net.state === 'error' || net.state === 'starting');
     $('internet-note').textContent = net.state === 'error' ? t(`internet_err_${net.error}`) : t('internet_starting');
   }
-  async function openPhoneLink(event) {
+  async function openCatalogLink(event) {
     event.preventDefault();
+    const internet = event.currentTarget.id === 'internet-url';
     try {
-      if ((await api.openCatalogPage()).ok) return;
+      if ((await api.openCatalogPage(internet ? 'internet' : 'local')).ok) return;
     } catch {
       // Report IPC or browser-launch errors in the catalog settings.
     }
-    $('phone-note').textContent = t('phone_open_error');
-    $('phone-note').hidden = false;
+    const note = $(internet ? 'internet-note' : 'phone-note');
+    note.textContent = t('phone_open_error');
+    note.hidden = false;
   }
   // the computer may join another network while the dialog is open: the address and the QR follow it
   setInterval(async () => {
@@ -2954,8 +2963,50 @@
     const info = await api.getCatalogInfo();
     if ((info.url ?? null) !== phoneUrlShown) paintPhone();
   }, 4000);
-  $('phone-url').addEventListener('click', openPhoneLink);
-  $('phone-url').addEventListener('auxclick', (event) => { if (event.button === 1) openPhoneLink(event); });
+  for (const id of ['phone-url', 'internet-url']) {
+    $(id).addEventListener('click', openCatalogLink);
+    $(id).addEventListener('auxclick', (event) => { if (event.button === 1) openCatalogLink(event); });
+  }
+
+  function showRenderNote(message, error = false) {
+    const note = $('render-note');
+    note.textContent = message;
+    note.hidden = !message;
+    if (error) $('render-token').setAttribute('aria-invalid', 'true');
+    else $('render-token').removeAttribute('aria-invalid');
+  }
+  const renderToken = $('render-token');
+  renderToken.addEventListener('input', () => showRenderNote(''));
+  renderToken.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    $('render-save').click();
+  });
+  $('settings-dlg').addEventListener('close', () => { renderToken.value = ''; });
+  $('render-save').addEventListener('click', async () => {
+    const token = renderToken.value.trim();
+    if (!token) {
+      showRenderNote(t('internet_err_render_format'), true);
+      renderToken.focus();
+      return;
+    }
+    const controls = ['render-save', 'render-token', 'phone-toggle', 'internet-toggle'].map($);
+    for (const control of controls) control.disabled = true;
+    renderToken.value = '';
+    showRenderNote(t('internet_starting'));
+    try {
+      const result = await api.saveRenderToken(token);
+      if (result.ok) showRenderNote(t('render_connected'));
+      else if (result.catalogError) showRenderNote(t(`phone_err_${result.catalogError}`));
+      else showRenderNote(t(`internet_err_${result.error}`), ['render_auth', 'render_format'].includes(result.error));
+      if (result.saved) renderToken.placeholder = t('render_token_saved');
+    } catch {
+      showRenderNote(t('internet_err_render_save'));
+    } finally {
+      for (const control of controls) control.disabled = false;
+      await paintPhone();
+    }
+  });
 
   $('internet-toggle').addEventListener('click', async () => {
     const info = await api.getCatalogInfo();
@@ -3007,6 +3058,7 @@
 
   $('settings-btn').addEventListener('click', async () => {
     const s = await api.getSettings();
+    renderToken.placeholder = await api.hasRenderToken() ? t('render_token_saved') : '';
     paintPhone();
     $('set-key').value = s.omdbKey;
     $('set-ai-url').value = s.aiBaseUrl || '';
