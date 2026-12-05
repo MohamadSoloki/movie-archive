@@ -1642,6 +1642,7 @@ function createApi({
       return catalogInfo();
     },
     getCatalogCode: catalogCode.current,
+    refreshCatalogCode: catalogCode.rotate,
     async openCatalogPage() {
       const catalogUrl = catalogUrlNow();
       if (!catalogUrl) return { ok: false };

@@ -24,14 +24,23 @@ function createCatalogCode({ readSettings, clock = Date.now }) {
     }
     const now = clock();
     const minutes = rotationMinutes(settings.minutes);
-    if (!active || active.minutes !== minutes || active.expiresAt <= now) {
-      const previous = active?.code;
-      const draw = randomInt(previous === undefined ? 101 : 100);
-      const code = previous !== undefined && draw >= previous ? draw + 1 : draw;
-      active = { code, minutes, expiresAt: now + minutes * 60_000 };
-      failed.clear();
-    }
-    return { enabled: true, code: active.code, expiresAt: active.expiresAt };
+    if (!active || active.minutes !== minutes || active.expiresAt <= now) draw(minutes, now);
+    return { enabled: true, code: active.code, expiresAt: active.expiresAt, minutes: active.minutes };
+  }
+
+  // a new code, never the same as the one before; the failed-attempt counters start again
+  function draw(minutes, now) {
+    const previous = active?.code;
+    const n = randomInt(previous === undefined ? 101 : 100);
+    active = { code: previous !== undefined && n >= previous ? n + 1 : n, minutes, expiresAt: now + minutes * 60_000 };
+    failed.clear();
+  }
+
+  // the shop asks for a fresh code now (a full period again)
+  function rotate() {
+    if (!readSettings().enabled) return current();
+    draw(rotationMinutes(readSettings().minutes), clock());
+    return current();
   }
 
   function check(code, address) {
@@ -46,7 +55,7 @@ function createCatalogCode({ readSettings, clock = Date.now }) {
     return 'shop_code_invalid';
   }
 
-  return { current, check };
+  return { current, check, rotate };
 }
 
 module.exports = { createCatalogCode, rotationMinutes, DEFAULT_ROTATION_MINUTES };

@@ -2953,28 +2953,37 @@
     await paintPhone(r.ok ? '' : t(`phone_err_${r.error}`));
   });
 
-  let catalogCodeTimer;
   function syncCatalogCodeOptions() {
     const enabled = $('set-catalog-code').checked;
     $('catalog-code-options').hidden = !enabled;
     $('set-catalog-code-minutes').disabled = !enabled;
   }
-  async function refreshCatalogCode() {
-    if (!$('settings-dlg').open) return;
-    const current = await api.getCatalogCode();
-    if (!$('settings-dlg').open) return;
-    const output = $('catalog-code-number');
-    const value = current.enabled ? String(current.code) : '';
-    if (output.textContent !== value) output.textContent = value;
-    $('catalog-code-current').hidden = !current.enabled;
-    clearTimeout(catalogCodeTimer);
-    if (current.enabled) {
-      const delay = Math.max(50, Math.min(60_000, current.expiresAt - Date.now() + 50));
-      catalogCodeTimer = setTimeout(refreshCatalogCode, delay);
-    }
+  // The list code in the side menu (only while it is required): number, a ring that empties clockwise with the time left, and a refresh button.
+  const RING = 2 * Math.PI * 9;
+  let codeInfo = null;
+  let codeTimer;
+  function paintRing() {
+    if (!codeInfo?.enabled) return;
+    const left = codeInfo.expiresAt - Date.now();
+    if (left <= 0) { loadCode(); return; } // time is up: the core has drawn the next code
+    const f = Math.min(1, left / (codeInfo.minutes * 60_000));
+    $('code-ring').setAttribute('stroke-dasharray', `${f * RING} ${RING}`);
+    $('code-ring').setAttribute('stroke-dashoffset', String(-(1 - f) * RING));
   }
+  function showCode(info) {
+    codeInfo = info;
+    $('code-box').hidden = !info.enabled;
+    clearInterval(codeTimer);
+    if (!info.enabled) return;
+    const value = String(info.code);
+    if ($('code-number').textContent !== value) $('code-number').textContent = value;
+    paintRing();
+    codeTimer = setInterval(paintRing, 1000);
+  }
+  async function loadCode() { showCode(await api.getCatalogCode()); }
+  $('code-refresh').addEventListener('click', async () => showCode(await api.refreshCatalogCode()));
+  loadCode();
   $('set-catalog-code').addEventListener('change', syncCatalogCodeOptions);
-  $('settings-dlg').addEventListener('close', () => clearTimeout(catalogCodeTimer));
 
   $('settings-btn').addEventListener('click', async () => {
     const s = await api.getSettings();
@@ -2993,11 +3002,9 @@
     $('set-catalog-code').checked = s.catalogCodeEnabled === true;
     $('set-catalog-code-minutes').value = s.catalogCodeMinutes;
     syncCatalogCodeOptions();
-    $('catalog-code-current').hidden = true;
     backupNote('');
     paintCalc();
     $('settings-dlg').showModal();
-    await refreshCatalogCode();
   });
   // The price calculator: tries the prices typed in the form (saved or not) on a number of movies, seasons and episodes.
   async function paintCalc() {
@@ -3032,6 +3039,7 @@
     });
     $('settings-dlg').close();
     setStatus(t('saved'));
+    loadCode(); // the code shows up, changes its period or goes away as the setting says
   });
 
   new IntersectionObserver((entries) => {
