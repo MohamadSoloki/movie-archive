@@ -435,8 +435,9 @@ dialog[open] { animation: pop 0.18s ease-out; }
 /* manual tags: filled accent, with a tag icon, so they never look like the outlined genres from OMDb */
 .mine, .tag.mine, .pill.mine { display: inline-flex; align-items: center; gap: 0.3rem; background: var(--accent-soft); color: var(--accent); border: 1px solid transparent; font-weight: 600; }
 .mine svg { width: 0.85em; height: 0.85em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-/* dub / subtitle / resolution tags sit on the poster, same look as the rating chip, on the right, the rating chip is on the left (it is dir=ltr, so its inline-start is the left) */
-.qchips { position: absolute; inset-block-start: 0.55rem; right: 0.55rem; display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; max-width: calc(100% - 4.2rem); }
+/* rating chip first, dub / subtitle / resolution chips under it, one column on the poster's left (.rate is dir=ltr, kept as it was) */
+.chips { position: absolute; direction: ltr; inset-block-start: 0.55rem; left: 0.55rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; max-width: calc(100% - 1.1rem); }
+.chips .rate { position: static; }
 .qchip { display: inline-flex; align-items: center; height: 1.6rem; padding: 0 0.55rem; border-radius: 999px; background: rgba(10, 12, 20, 0.78); color: #fff; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
 .meta .mine { padding: 0 0.45rem; border-radius: 999px; font-size: 0.76rem; height: 1.2rem; }
 .tag.mine { padding-inline-end: 0.25rem; }

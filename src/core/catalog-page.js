@@ -105,9 +105,9 @@ input, textarea, select { width: 100%; font: inherit; padding: 0.65rem 0.8rem; m
 .film { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
 .film { content-visibility: auto; contain-intrinsic-block-size: auto 325px; }
 .film .img { position: relative; aspect-ratio: 2 / 3; overflow: hidden; background: var(--wash); display: grid; place-items: center; text-align: center; color: var(--accent); }
-.film .rating { position: absolute; bottom: .45rem; inset-inline-end: .45rem; background: #17283bf2; color: #ffe2a5; font: 700 .86rem/1.5 "Vazirmatn",sans-serif; padding: .12rem .46rem; border-radius: .3rem; }
-.film .qtags { position: absolute; top: .45rem; inset-inline-end: .45rem; display: flex; flex-direction: column; align-items: flex-end; gap: .25rem; max-width: calc(100% - .9rem); }
-.film .qtag { background: #17283bf2; color: #ffe2a5; font: 700 .86rem/1.5 "Vazirmatn",sans-serif; padding: .12rem .46rem; border-radius: .3rem; white-space: nowrap; }
+.film .rating { background: #17283bf2; color: #ffe2a5; font: 700 .86rem/1.5 "Vazirmatn",sans-serif; padding: .12rem .46rem; border-radius: .3rem; }
+.film .chips { position: absolute; bottom: .45rem; inset-inline-end: .45rem; display: flex; flex-direction: column; align-items: flex-end; gap: .25rem; max-width: calc(100% - .9rem); }
+.film .rating { white-space: nowrap; }
 span.card-poster { display: grid; place-items: center; padding: 1rem; border-block: .45rem double var(--line); font-weight: 700; }
 .film img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .film .body { padding: .65rem; display: flex; flex-direction: column; gap: .25rem; flex: 1; }
@@ -491,8 +491,8 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
       pick.id = 'pick-' + f.k;
       var card = el('div', { 'class': 'film' + (on ? ' on' : '') }, [
         detailLink(f, { class: 'img', 'aria-label': title, tabindex: '-1' }, [poster(f, 'card-poster', true),
-          f.r ? el('span', { class: 'rating', dir: 'ltr' }, ['★ ' + f.r]) : '',
-          f.b.length ? el('span', { class: 'qtags' }, f.b.map(function (b) { return el('span', { class: 'qtag' }, [T.badge[b] || b]); })) : '']),
+          f.r || f.b.length ? el('span', { class: 'chips' }, f.b.map(function (b) { return el('span', { class: 'rating', dir: 'auto' }, [T.badge[b] || b]); })
+            .concat(f.r ? [el('span', { class: 'rating', dir: 'ltr' }, ['★ ' + f.r])] : [])) : '']),
         el('div', { class: 'body' }, [detailLink(f, { class: 'title-link', id: 'title-' + f.k }, [
           el('b', { dir: 'auto' }, [title]),
         ]), subtitle ? el('small', { dir: 'auto', class: 'subtitle' }, [subtitle]) : '', el('small', { class: 'meta' }, meta),
