@@ -71,11 +71,11 @@ function createCatalogServer({ films, posterFile, known, submit, unchangedReceip
     readBody(req, res, async (text) => {
       let b;
       try { b = JSON.parse(text); } catch { json(res, 400, { ok: false, error: 'bad_json' }); return; }
-      const name = clean(b?.name, 80);
+      const name = clean(b?.name, 80); // the page no longer asks for a name; old clients may still send one
       const editKey = b?.editKey;
       const keys = Array.isArray(b?.keys) ? b.keys.filter((k) => typeof k === 'string') : [];
       const clear = editKey !== undefined && Array.isArray(b?.keys) && b.keys.length === 0;
-      if (!name || (!keys.length && !clear) || keys.length > MAX_ITEMS
+      if ((!keys.length && !clear) || keys.length > MAX_ITEMS
         || (editKey !== undefined && (typeof editKey !== 'string' || !/^[a-f0-9]{64}$/.test(editKey)))) {
         json(res, 400, { ok: false, error: 'bad_list' }); return;
       }

@@ -1713,18 +1713,18 @@
 
   function saveLists() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => api.saveCopyLists(state.lists.map((l) => ({ id: l.id, name: l.name, dest: l.dest, items: [...l.cart], customer: l.customer, phone: l.phone, note: l.note, phoneKeys: [...l.phoneKeys], picks: l.picks }))), 400);
+    saveTimer = setTimeout(() => api.saveCopyLists(state.lists.map((l) => ({ id: l.id, name: l.name, dest: l.dest, items: [...l.cart], customer: l.customer, phone: l.phone, note: l.note, phoneKeys: [...l.phoneKeys], picks: l.picks, wishId: l.wishId }))), 400);
   }
 
   // New lists start with the shop's default folder name (Settings); the customer's own name never becomes the folder name
   function makeList(name) {
-    const l = { id: newId(), name: name || state.copyFolder || t('copy_list_default', { n: state.lists.length + 1 }), dest: '', cart: new Map(), customer: '', phone: '', note: '', phoneKeys: new Set(), picks: {}, changed: false };
+    const l = { id: newId(), name: name || state.copyFolder || t('copy_list_default', { n: state.lists.length + 1 }), dest: '', cart: new Map(), customer: '', phone: '', note: '', phoneKeys: new Set(), picks: {}, wishId: null, changed: false };
     state.lists.push(l);
     return l;
   }
 
   function renderListSelect() {
-    $('copy-list').replaceChildren(...state.lists.map((l) => h('option', { value: l.id, selected: l.id === state.listId }, `${l.changed ? '● ' : ''}${l.name}${l.customer && l.customer !== l.name ? ` — ${l.customer}` : ''} (${l.cart.size})`)));
+    $('copy-list').replaceChildren(...state.lists.map((l) => h('option', { value: l.id, selected: l.id === state.listId }, `${l.changed ? '● ' : ''}${l.name}${l.customer && l.customer !== l.name ? ` — ${l.customer}` : l.wishId && !l.customer ? ` — #${l.wishId}` : ''} (${l.cart.size})`)));
     $('copy-del').disabled = state.copying || state.lists.length < 2;
     $('copy-new').disabled = state.copying;
     $('copy-list').disabled = state.copying;
@@ -1765,7 +1765,7 @@
   }
   async function loadLists() {
     state.copyFolder = (await api.getSettings()).copyFolderName || '';
-    for (const x of await api.getCopyLists()) state.lists.push({ id: x.id, name: x.name, dest: x.dest, cart: new Map(x.items), customer: x.customer ?? '', phone: x.phone ?? '', note: x.note ?? '', phoneKeys: new Set(x.phoneKeys ?? []), picks: x.picks ?? {}, changed: false });
+    for (const x of await api.getCopyLists()) state.lists.push({ id: x.id, name: x.name, dest: x.dest, cart: new Map(x.items), customer: x.customer ?? '', phone: x.phone ?? '', note: x.note ?? '', phoneKeys: new Set(x.phoneKeys ?? []), picks: x.picks ?? {}, wishId: x.wishId ?? null, changed: false });
     if (!state.lists.length) makeList();
     applyCopyFolderDefault();
     selectList(state.lists[0].id);
@@ -2725,9 +2725,10 @@
   async function applyWish(w) {
     const wanted = w.items.map((i) => i.key);
     const titleOf = new Map(w.items.map((i) => [i.key, i.title]));
-    let l = await listOfCustomer(w.name);
+    let l = state.lists.find((x) => x.wishId === w.id) ?? (w.name ? await listOfCustomer(w.name) : null);
     if (!l && !wanted.length) { setStatus(t('wish_cleared')); return; }
-    if (!l) { l = makeList(); l.customer = w.name; }
+    if (!l) { l = makeList(); l.customer = w.name || ''; }
+    l.wishId = w.id;
     if (!l.phone && w.phone) l.phone = w.phone;
     if (!l.note && w.note) l.note = w.note;
     const known = await Promise.all(wanted.map(async (k) => [k, !!(await api.getEntry(k))]));
@@ -2748,7 +2749,7 @@
     const live = running ? await api.updateTransfer({ add: diff.add, remove: diff.remove, picks: Object.fromEntries(diff.add.filter((k) => l.picks[k]).map((k) => [k, l.picks[k]])) }) : null;
     setStatus(live?.ok ? t('wish_live', { list: l.name, a: live.added, r: live.removed, k: live.kept.length })
       : t('wish_applied', { list: l.name, a: diff.add.length, r: diff.remove.length }));
-    if (l.id === state.listId) { $('copy-customer').value = w.name; $('copy-phone').value = l.phone; $('copy-note').value = l.note; }
+    if (l.id === state.listId) { $('copy-customer').value = l.customer; $('copy-phone').value = l.phone; $('copy-note').value = l.note; }
   }
 
   // a payment that comes later: the amount typed is added to what was paid

@@ -9,7 +9,7 @@ const TEXT = {
   fa: {
     dir: 'rtl', lang: 'fa', other: 'English', otherLang: 'en', title: 'کاتالوگ فیلم و سریال', search: 'اسم فیلم، بازیگر یا کارگردان…',
     all: 'همه', movie: 'فیلم', series: 'سریال', animation: 'انیمیشن', anime: 'انیمه', pick: 'انتخاب', picked: 'انتخاب شد', send: 'ارسال لیست', mine: 'لیست من',
-    name: 'اسم شما', phone: 'شماره تماس (اختیاری)', note: 'توضیح (اختیاری)', submit: 'ارسال', close: 'بستن', remove: 'حذف از لیست',
+    phone: 'شماره تماس (اختیاری)', note: 'توضیح (اختیاری)', submit: 'ارسال', close: 'بستن', remove: 'حذف از لیست',
     done: 'لیستت ثبت شد. شمارهٔ پیگیری:', updated: 'لیستت به‌روز شد. شمارهٔ پیگیری:', updateList: 'به‌روزرسانی لیست',
     saved: 'ثبت شده', receipt: 'شمارهٔ پیگیری',
     shopCode: 'کد ارسال لیست', shopCodeHint: 'عدد 0 تا 100 را از متصدی بپرس و وارد کن.',
@@ -292,7 +292,6 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     </div>
     <ul id="mine"></ul>
     <div class="sum" id="sum"></div>
-    <label>${x.name}<input id="name" maxlength="80" autocomplete="name" required></label>
     <label>${x.phone}<input id="phone" maxlength="30" inputmode="numeric" pattern="[0-9]*" dir="ltr" autocomplete="tel"></label>
     <label>${x.note}<textarea id="note" maxlength="200" rows="2"></textarea></label>
     <label id="shopCodeField" hidden>
@@ -426,7 +425,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
   var editKey = store('wishEditKey') || '', wishId = editKey ? Number(store('wishId')) : 0;
   var lastSent = wishId ? store('wishSnapshot') : null, sending = false;
   function draft() {
-    return { name: $('name').value, phone: $('phone').value, note: $('note').value, keys: Object.keys(chosen), picks: sel };
+    return { phone: $('phone').value, note: $('note').value, keys: Object.keys(chosen), picks: sel };
   }
   function signature(body) {
     return wishSignature({ ...body, items: body.keys.map(function (key) { return { key: key, sel: body.picks[key] }; }) });
@@ -868,7 +867,6 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
   $('sort').onchange = function () { shown = PAGE; render(); };
   var typing = 0;
   $('q').addEventListener('input', function () { clearTimeout(typing); typing = setTimeout(function () { shown = PAGE; render(); }, 150); });
-  $('name').value = store('name') || '';
   digitField($('phone'));
   $('phone').value = digitsOnly(store('phone'));
   $('note').value = store('wishNote') || '';
@@ -970,7 +968,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     syncSend();
     $('msg').className = 'msg';
     $('msg').textContent = T.sending;
-    store('name', $('name').value); store('phone', $('phone').value); store('wishNote', $('note').value);
+    store('phone', $('phone').value); store('wishNote', $('note').value);
     fetch('/api/wish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) { return [r.status, j]; });
     }).then(function (a) {
