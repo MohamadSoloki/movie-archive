@@ -404,7 +404,7 @@
       order_summary: '{n} مورد · {size}',
       filter_quality: 'کیفیت، دوبله و زیرنویس',
       q_dub: 'دوبله فارسی', q_sub: 'زیرنویس', q_hardsub: 'زیرنویس چسبیده', q_hd: 'کیفیت بالا (۱۰۸۰ به بالا)', q_4k: '4K',
-      qb_4K: '4K', qb_1080p: '1080p', qb_dub: 'دوبله', qb_sub: 'زیرنویس', qb_hardsub: 'زیرنویس چسبیده',
+      qb_4K: '4K', qb_1080p: '1080p', qb_dub: 'Dub', qb_sub: 'Sub', qb_hardsub: 'Hard Sub',
       filter_countries: 'کشور سازنده',
       filter_no_countries: 'کشوری برای نمایش نیست',
       select_mode: 'انتخاب چندتایی',
