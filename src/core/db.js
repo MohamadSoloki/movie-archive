@@ -18,6 +18,7 @@ const DEFAULTS = {
   priceMovie: 0,
   priceSeason: 0,
   shopName: '',
+  copyFolderName: '',
   phoneCatalog: false,
   catalogPort: 8787,
   catalogCodeEnabled: true,

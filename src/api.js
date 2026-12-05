@@ -97,7 +97,7 @@ function catalogRow(e, lang) {
 // "The Batman!" and "the batman" are the same name
 const nameKey = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
-const SETTING_KEYS = ['language', 'omdbKey', 'aiBaseUrl', 'aiKey', 'aiModel', 'patterns', 'ignore', 'collections', 'translateEmail', 'autoTranslate', 'priceMovie', 'priceSeason', 'priceEpisode', 'shopName', 'phoneCatalog', 'phoneInternet', 'catalogPort', 'catalogCodeEnabled', 'catalogCodeMinutes'];
+const SETTING_KEYS = ['language', 'omdbKey', 'aiBaseUrl', 'aiKey', 'aiModel', 'patterns', 'ignore', 'collections', 'translateEmail', 'autoTranslate', 'priceMovie', 'priceSeason', 'priceEpisode', 'shopName', 'copyFolderName', 'phoneCatalog', 'phoneInternet', 'catalogPort', 'catalogCodeEnabled', 'catalogCodeMinutes'];
 const PRICE_KEYS = ['priceMovie', 'priceSeason', 'priceEpisode'];
 const RECENT_COPY_MS = 30 * 60 * 1000;
 
@@ -800,7 +800,7 @@ function createApi({
         if (!(k in partial)) continue;
         let v = partial[k];
         if (PRICE_KEYS.includes(k)) { v = Number(v); v = Number.isFinite(v) && v > 0 ? v : 0; }
-        if (k === 'shopName') v = String(v ?? '').trim().slice(0, 80);
+        if (k === 'shopName' || k === 'copyFolderName') v = String(v ?? '').trim().slice(0, 80);
         if (k === 'aiBaseUrl' || k === 'aiKey' || k === 'aiModel') v = String(v ?? '').trim().slice(0, k === 'aiKey' ? 300 : 200);
         if (k === 'phoneCatalog' || k === 'phoneInternet' || k === 'catalogCodeEnabled') v = !!v;
         if (k === 'catalogCodeMinutes') v = rotationMinutes(v);

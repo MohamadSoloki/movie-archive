@@ -456,7 +456,6 @@ dialog[open] { animation: pop 0.18s ease-out; }
 
 /* copy list */
 #copy-btn { position: relative; }
-#copy-badge, #rep-badge { position: absolute; inset-block-start: -0.3rem; inset-inline-end: -0.3rem; }
 .cart-mark { position: absolute; inset-block-end: 0.5rem; inset-inline-start: 0.5rem; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
 .cart-mark svg { width: 0.95rem; height: 0.95rem; stroke-width: 2.6; }
 #copy-dlg { width: min(65rem, calc(100% - 2rem)); max-height: min(52rem, calc(100dvh - 2rem)); }

@@ -2,7 +2,7 @@
 (() => {
   const api = window.api;
   const $ = (id) => document.getElementById(id);
-  const state = { lang: 'fa', entries: [], selected: null, cart: new Map(), lists: [], listId: null, copies: [], reports: {}, selecting: false, picked: new Set(), copyDest: '', copyPlan: null, copying: false, delivered: {}, removable: [], query: '', shown: 0, tab: 'all', genres: [], genreCounts: [], tags: [], tagCounts: [], countries: [], countryCounts: [], knownTags: [], attention: [], attentionCounts: { ok: 0, guess: 0, problem: 0 }, quality: [], qualityCounts: {}, sort: 'name', rootCount: 0 };
+  const state = { lang: 'fa', entries: [], selected: null, cart: new Map(), lists: [], listId: null, copies: [], reports: {}, selecting: false, picked: new Set(), copyDest: '', copyPlan: null, copying: false, delivered: {}, removable: [], query: '', shown: 0, tab: 'all', genres: [], genreCounts: [], tags: [], tagCounts: [], countries: [], countryCounts: [], knownTags: [], attention: [], attentionCounts: { ok: 0, guess: 0, problem: 0 }, quality: [], qualityCounts: {}, sort: 'name', rootCount: 0, copyFolder: '' };
   const t = (key, vars) => window.i18n.t(state.lang, key, vars);
   const genreName = (g) => window.i18n.genreLabel(state.lang, g);
   const countryName = (g) => window.i18n.countryLabel(state.lang, g);
@@ -1716,14 +1716,15 @@
     saveTimer = setTimeout(() => api.saveCopyLists(state.lists.map((l) => ({ id: l.id, name: l.name, dest: l.dest, items: [...l.cart], customer: l.customer, phone: l.phone, note: l.note, phoneKeys: [...l.phoneKeys], picks: l.picks }))), 400);
   }
 
+  // New lists start with the shop's default folder name (Settings); the customer's own name never becomes the folder name
   function makeList(name) {
-    const l = { id: newId(), name: name || t('copy_list_default', { n: state.lists.length + 1 }), dest: '', cart: new Map(), customer: '', phone: '', note: '', phoneKeys: new Set(), picks: {}, changed: false };
+    const l = { id: newId(), name: name || state.copyFolder || t('copy_list_default', { n: state.lists.length + 1 }), dest: '', cart: new Map(), customer: '', phone: '', note: '', phoneKeys: new Set(), picks: {}, changed: false };
     state.lists.push(l);
     return l;
   }
 
   function renderListSelect() {
-    $('copy-list').replaceChildren(...state.lists.map((l) => h('option', { value: l.id, selected: l.id === state.listId }, `${l.changed ? '● ' : ''}${l.name} (${l.cart.size})`)));
+    $('copy-list').replaceChildren(...state.lists.map((l) => h('option', { value: l.id, selected: l.id === state.listId }, `${l.changed ? '● ' : ''}${l.name}${l.customer && l.customer !== l.name ? ` — ${l.customer}` : ''} (${l.cart.size})`)));
     $('copy-del').disabled = state.copying || state.lists.length < 2;
     $('copy-new').disabled = state.copying;
     $('copy-list').disabled = state.copying;
@@ -1746,9 +1747,27 @@
     updateCopyPlan();
   }
 
+  // A list that still has the automatic name ("List 3") takes the default folder name; a name the owner typed stays.
+  const autoListName = () => {
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`^(?:${['fa', 'en'].map((lg) => window.i18n.t(lg, 'copy_list_default', { n: '\0' }).split('\0').map(esc).join('\\d+')).join('|')})$`);
+  };
+  function applyCopyFolderDefault() {
+    if (!state.copyFolder) return;
+    let moved = false;
+    const autoName = autoListName();
+    for (const l of state.lists) if (autoName.test(l.name)) { l.name = state.copyFolder; moved = true; }
+    if (!moved) return;
+    const cur = state.lists.find((x) => x.id === state.listId);
+    if (cur && !state.copying) $('copy-name').value = cur.name;
+    saveLists();
+    renderListSelect();
+  }
   async function loadLists() {
+    state.copyFolder = (await api.getSettings()).copyFolderName || '';
     for (const x of await api.getCopyLists()) state.lists.push({ id: x.id, name: x.name, dest: x.dest, cart: new Map(x.items), customer: x.customer ?? '', phone: x.phone ?? '', note: x.note ?? '', phoneKeys: new Set(x.phoneKeys ?? []), picks: x.picks ?? {}, changed: false });
     if (!state.lists.length) makeList();
+    applyCopyFolderDefault();
     selectList(state.lists[0].id);
   }
 
@@ -2216,7 +2235,7 @@
   for (const [id, field] of [['copy-phone', 'phone'], ['copy-note', 'note']]) $(id).addEventListener('input', () => {
     if (id === 'copy-phone') $(id).value = $(id).value.replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 1776).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 1632).replace(/[^0-9]/g, ''); // digits only
     if (currentList()) { currentList()[field] = $(id).value.trim(); saveLists(); } });
-  $('copy-customer').addEventListener('input', () => { if (currentList()) { currentList().customer = $('copy-customer').value.trim(); saveLists(); } clearTimeout(deliveredTimer); deliveredTimer = setTimeout(updateDelivered, 250); });
+  $('copy-customer').addEventListener('input', () => { if (currentList()) { currentList().customer = $('copy-customer').value.trim(); saveLists(); renderListSelect(); } clearTimeout(deliveredTimer); deliveredTimer = setTimeout(updateDelivered, 250); });
   $('copy-x').addEventListener('click', () => { if (!state.copying) $('copy-dlg').close(); });
   $('copy-dlg').addEventListener('cancel', (ev) => { if (state.copying) ev.preventDefault(); }); // Esc must not hide a running copy
   $('copy-name').addEventListener('input', () => {
@@ -2708,7 +2727,7 @@
     const titleOf = new Map(w.items.map((i) => [i.key, i.title]));
     let l = await listOfCustomer(w.name);
     if (!l && !wanted.length) { setStatus(t('wish_cleared')); return; }
-    if (!l) { l = makeList(w.name); l.customer = w.name; }
+    if (!l) { l = makeList(); l.customer = w.name; }
     if (!l.phone && w.phone) l.phone = w.phone;
     if (!l.note && w.note) l.note = w.note;
     const known = await Promise.all(wanted.map(async (k) => [k, !!(await api.getEntry(k))]));
@@ -2996,6 +3015,7 @@
     $('set-email').value = s.translateEmail || '';
     $('set-auto-translate').checked = s.autoTranslate !== false;
     $('set-shop').value = s.shopName || '';
+    $('set-folder-name').value = s.copyFolderName || '';
     $('set-price-episode').value = s.priceEpisode || '';
     $('set-price-movie').value = s.priceMovie || '';
     $('set-price-season').value = s.priceSeason || '';
@@ -3031,6 +3051,7 @@
       translateEmail: $('set-email').value.trim(),
       autoTranslate: $('set-auto-translate').checked,
       shopName: $('set-shop').value,
+      copyFolderName: $('set-folder-name').value,
       priceEpisode: $('set-price-episode').value,
       priceMovie: $('set-price-movie').value,
       priceSeason: $('set-price-season').value,
@@ -3039,6 +3060,8 @@
     });
     $('settings-dlg').close();
     setStatus(t('saved'));
+    state.copyFolder = (await api.getSettings()).copyFolderName || '';
+    applyCopyFolderDefault();
     loadCode(); // the code shows up, changes its period or goes away as the setting says
   });
 
