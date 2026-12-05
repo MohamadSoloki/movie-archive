@@ -108,7 +108,7 @@ function renderDetailView({ body, title, data, text, element, formatNumber, post
         const description = [];
         if (season.episodes) description.push(formatNumber(season.episodes.length) + ' ' + text.availableEpisodes);
         else if (season.knownEpisodes) description.push(formatNumber(season.knownEpisodes) + ' ' + text.knownEpisodes);
-        if (season.average != null) description.push('★ ' + formatNumber(season.average) + ' ' + text.average + ' · ' + formatNumber(season.ratedEpisodes) + ' ' + text.ratingsCount);
+        if (season.average != null) description.push('★ ' + formatNumber(season.average) + ' ' + text.average);
         const heading = [
           e('span', { class: 'season-name' }, [text.seasonN + ' ' + formatNumber(season.season)]),
           description.length ? e('span', { class: 'season-info' }, [description.join(' · ')]) : '',

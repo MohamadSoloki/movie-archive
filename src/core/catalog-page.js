@@ -32,8 +32,8 @@ const TEXT = {
     lastAvailableEpisode: 'آخرین قسمت این فصل', noEpisodeNumbers: 'شمارهٔ قسمت‌های این فصل هنوز ثبت نشده. می‌توانی فصل کامل را انتخاب کنی.',
     synopsis: 'خلاصهٔ داستان', morePlot: 'ادامهٔ توضیحات', people: 'بازیگران و عوامل', cast: 'بازیگران', director: 'کارگردان', awards: 'جوایز',
     awardNomination: 'نامزدی', totalWins: 'مجموع بردها', totalNominations: 'مجموع نامزدی‌ها', otherWins: 'سایر بردها', otherNominations: 'سایر نامزدی‌ها',
-    availableSeasons: 'فصل موجود', availableEpisodes: 'قسمت موجود', totalSeasons: 'فصل در مجموع', knownEpisodes: 'قسمت ثبت‌شده',
-    typicalRuntime: 'مدت معمول هر قسمت', average: 'میانگین IMDb', ratingsCount: 'قسمت امتیازدار', episodeTimes: 'مدت قسمت‌ها',
+    availableSeasons: 'فصل موجود', availableEpisodes: 'قسمت موجود', totalSeasons: 'فصل در مجموع', knownEpisodes: 'قسمت',
+    typicalRuntime: 'مدت معمول هر قسمت', average: 'میانگین IMDb', episodeTimes: 'مدت قسمت‌ها',
     clearAll: 'پاک کردن همهٔ انتخاب‌ها', doneNote: 'می‌تونی لیستت رو تغییر بدی و دوباره بفرستی؛ همین لیست به‌روز می‌شه.', whole: 'همهٔ فصل‌ها', onlyEps: 'قسمت',
     badge: { '4K': '4K', '1080p': '1080p', dub: 'دوبله', sub: 'زیرنویس', hardsub: 'زیرنویس چسبیده' },
   },
@@ -586,7 +586,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
   function recommendation(key) {
     var f = filmByKey.get(key);
     return f && detailLink(f, { class: 'rec', 'data-recommendation': f.k }, [
-      poster(f, 'rec-poster', true), el('span', { dir: 'auto' }, [f.f || f.t]),
+      poster(f, 'rec-poster', true), el('span', { dir: 'auto' }, [f.t || f.f]),
     ]);
   }
   function showRoute(animate = false) {
