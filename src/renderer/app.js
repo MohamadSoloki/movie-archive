@@ -2,7 +2,7 @@
 (() => {
   const api = window.api;
   const $ = (id) => document.getElementById(id);
-  const state = { lang: 'fa', entries: [], selected: null, cart: new Map(), lists: [], listId: null, copies: [], reports: {}, selecting: false, picked: new Set(), copyDest: '', copyPlan: null, copying: false, delivered: {}, removable: [], query: '', shown: 0, tab: 'all', genres: [], genreCounts: [], tags: [], tagCounts: [], countries: [], countryCounts: [], knownTags: [], attention: [], attentionCounts: { ok: 0, guess: 0, problem: 0 }, quality: [], qualityCounts: {}, sort: 'name', rootCount: 0, copyFolder: '' };
+  const state = { lang: 'fa', entries: [], selected: null, cart: new Map(), lists: [], listId: null, copies: [], reports: {}, selecting: false, picked: new Set(), copyDest: '', copyPlan: null, copying: false, activeCopyListId: null, delivered: {}, removable: [], query: '', shown: 0, tab: 'all', genres: [], genreCounts: [], tags: [], tagCounts: [], countries: [], countryCounts: [], knownTags: [], attention: [], attentionCounts: { ok: 0, guess: 0, problem: 0 }, quality: [], qualityCounts: {}, sort: 'name', rootCount: 0, copyFolder: '' };
   const t = (key, vars) => window.i18n.t(state.lang, key, vars);
   const genreName = (g) => window.i18n.genreLabel(state.lang, g);
   const countryName = (g) => window.i18n.countryLabel(state.lang, g);
@@ -682,7 +682,7 @@
         if (!r.ok) return;
         if (state.selected === key) state.selected = null;
         state.cart.delete(key);
-        renderCartBadge();
+        renderPendingListsBadge();
         await refresh(true);
         setStatus(t('menu_hidden'));
       }, false, 'danger'],
@@ -1304,7 +1304,7 @@
     if (!r.ok) return;
     for (const key of keys) { state.cart.delete(key); if (state.selected === key) state.selected = null; }
     state.picked.clear();
-    renderCartBadge();
+    renderPendingListsBadge();
     await refresh(true);
     setStatus(t('sel_hidden', { n: r.count }));
   }
@@ -1331,7 +1331,7 @@
 
   function toggleCart(key, title) {
     if (state.cart.has(key)) { state.cart.delete(key); delete currentList()?.picks[key]; } else state.cart.set(key, title);
-    renderCartBadge();
+    renderPendingListsBadge();
     saveLists();
     const cardEl = [...document.querySelectorAll('.card')].find((c) => c.dataset.key === key);
     if (cardEl) {
@@ -1341,9 +1341,11 @@
     if ($('copy-dlg').open) renderCopy();
   }
 
-  function renderCartBadge() {
-    $('copy-badge').hidden = !state.cart.size;
-    $('copy-badge').textContent = String(state.cart.size);
+  function renderPendingListsBadge() {
+    const count = state.lists.filter((list) => list.cart.size > 0 && list.id !== state.activeCopyListId).length;
+    const badge = $('copy-badge');
+    badge.hidden = count === 0;
+    badge.textContent = String(count);
   }
 
   const rateOf = (n) => (n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
@@ -1526,6 +1528,8 @@
   async function runCopy() {
     if (state.copying) { api.cancelTransfer(); return; }
     state.copying = true;
+    state.activeCopyListId = state.listId;
+    renderPendingListsBadge();
     copyMsg('');
     $('copy-bar').hidden = false;
     $('copy-bar').value = 0;
@@ -1546,6 +1550,8 @@
         customer: $('copy-customer').value.trim(), phone: $('copy-phone').value.trim(), note: $('copy-note').value.trim(), source: listSource() });
     } catch { r = { ok: false, error: 'busy' }; }
     state.copying = false;
+    state.activeCopyListId = null;
+    renderPendingListsBadge();
     $('copy-bar').hidden = true;
     $('copy-file-bar').hidden = true;
     $('copy-speed').hidden = true;
@@ -1741,7 +1747,7 @@
     $('copy-customer').value = l.customer; // each list keeps its own customer, phone and note
     $('copy-phone').value = l.phone;
     $('copy-note').value = l.note;
-    renderCartBadge();
+    renderPendingListsBadge();
     renderGrid(); // the check marks on the cards belong to the list on screen
     renderCopy();
     updateCopyPlan();
@@ -2743,7 +2749,8 @@
     for (const k of wanted) { if (!l.cart.has(k)) continue; if (chosen.has(k)) l.picks[k] = chosen.get(k); else delete l.picks[k]; }
     l.phoneKeys = new Set(wanted.filter((k) => l.phoneKeys.has(k) || diff.add.includes(k)));
     l.changed = l.id !== state.listId;
-    if (l.id === state.listId) { state.cart = l.cart; renderCartBadge(); renderGrid(); if ($('copy-dlg').open) { renderCopy(); updateCopyPlan(); } }
+    renderPendingListsBadge();
+    if (l.id === state.listId) { state.cart = l.cart; renderGrid(); if ($('copy-dlg').open) { renderCopy(); updateCopyPlan(); } }
     saveLists();
     renderListSelect();
     const live = running ? await api.updateTransfer({ add: diff.add, remove: diff.remove, picks: Object.fromEntries(diff.add.filter((k) => l.picks[k]).map((k) => [k, l.picks[k]])) }) : null;
