@@ -171,7 +171,7 @@
       rec_outside: 'توی آرشیو نیست',
       rec_votes: '{n} رأی',
       rec_open_mal: 'باز کردن توی MyAnimeList',
-      sim_title: 'آثار مشابه توی آرشیو',
+      sim_title: 'آثار مشابه',
       sim_none: 'فیلم مشابهی توی آرشیو پیدا نشد.',
       sim_director: 'کارگردان: {v}',
       sim_actor: 'بازیگر: {v}',
