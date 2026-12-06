@@ -86,7 +86,7 @@ function renderDetailView({ body, title, data, text, element, formatNumber, post
     e('dt', {}, [label]), e('dd', { dir: 'auto' }, [value]),
   ]))]);
   if (data.top250 || data.awards) {
-    const rank = data.top250 ? e('p', { class: 'top-rank', dir: 'auto' }, ['🏅 ' + text.topRank.replace('{n}', data.top250)]) : '';
+    const rank = data.top250 ? e('p', { class: 'top-rank', dir: 'auto' }, ['🏅 ' + (data.topSeries ? text.topRankSeries : text.topRank).replace('{n}', data.top250)]) : '';
     const rows = data.awards ? awardRows(data.awards, text) : [];
     section(text.awards, [rank, ...(!data.awards ? [] : rows.length ? [e('ul', { class: 'award-list' }, rows.map((row) =>
       e('li', { class: 'award-row' + (row.nomination ? ' award-nomination' : '') + (row.total ? ' award-total' : '') }, [

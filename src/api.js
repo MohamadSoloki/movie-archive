@@ -594,13 +594,15 @@ function createApi({
   }
   // the automatic collection of the IMDb Top 250 (owner request 2026-12-06): rewritten from the ranking on every update; films are stored by
   // imdb id, so the ones that are in the archive show up in rank order by themselves and the others are counted as missing
-  const TOP250_LIST = 'IMDb Top 250';
+  const TOP250_LISTS = [['movie', 'IMDb Top 250'], ['series', 'IMDb Top 250 Series']];
   function syncTop250Playlist() {
-    const refs = db.prepare('SELECT imdb_id FROM top250 ORDER BY rank').all().map((r) => r.imdb_id);
-    if (!refs.length) return;
-    const found = playlists.list(db).find((p) => p.name === TOP250_LIST);
-    const id = found ? found.id : playlists.create(db, { name: TOP250_LIST, note: 'خودکار: با هر به‌روزرسانی رتبه‌ها دوباره ساخته می‌شود.' }, now()).id;
-    if (id != null) playlists.setRefs(db, id, refs);
+    for (const [kind, name] of TOP250_LISTS) {
+      const refs = db.prepare('SELECT imdb_id FROM top250 WHERE kind = ? ORDER BY rank').all(kind).map((r) => r.imdb_id);
+      if (!refs.length) continue;
+      const found = playlists.list(db).find((p) => p.name === name);
+      const id = found ? found.id : playlists.create(db, { name, note: 'خودکار: با هر به‌روزرسانی رتبه‌ها دوباره ساخته می‌شود.' }, now()).id;
+      if (id != null) playlists.setRefs(db, id, refs);
+    }
   }
   function playlistView(id) {
     const refs = playlists.refsOf(db, id);

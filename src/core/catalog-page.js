@@ -30,7 +30,7 @@ const TEXT = {
     fullSeason: 'کل فصل', episodeField: 'شمارهٔ قسمت‌ها', episodeDisclosure: 'قسمت‌ها', emptySeasonPick: 'فصل یا قسمت دلخواهت را انتخاب کن.',
     episodeNumbersOnly: 'شمارهٔ قسمت را با عدد وارد کن. برای چند قسمت از فاصله، ویرگول یا خط تیره استفاده کن.',
     lastAvailableEpisode: 'آخرین قسمت این فصل', noEpisodeNumbers: 'شمارهٔ قسمت‌های این فصل هنوز ثبت نشده. می‌توانی فصل کامل را انتخاب کنی.',
-    synopsis: 'خلاصهٔ داستان', morePlot: 'ادامهٔ توضیحات', people: 'بازیگران و عوامل', cast: 'بازیگران', director: 'کارگردان', awards: 'جوایز', topRank: 'رتبه {n} از 250 فیلم برتر تاریخ',
+    synopsis: 'خلاصهٔ داستان', morePlot: 'ادامهٔ توضیحات', people: 'بازیگران و عوامل', cast: 'بازیگران', director: 'کارگردان', awards: 'جوایز', topRank: 'رتبه {n} از 250 فیلم برتر تاریخ', topRankSeries: 'رتبه {n} از 250 سریال برتر تاریخ',
     awardNomination: 'نامزدی', totalWins: 'مجموع بردها', totalNominations: 'مجموع نامزدی‌ها', otherWins: 'سایر بردها', otherNominations: 'سایر نامزدی‌ها',
     availableSeasons: 'فصل موجود', availableEpisodes: 'قسمت موجود', totalSeasons: 'فصل در مجموع', knownEpisodes: 'قسمت',
     typicalRuntime: 'مدت معمول هر قسمت', average: 'میانگین IMDb', episodeTimes: 'مدت قسمت‌ها',

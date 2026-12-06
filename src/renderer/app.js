@@ -223,6 +223,7 @@
   }
 
   const frame = (e, ...over) => h('span', { class: 'frame' }, posterEl(e), ...over);
+  const topText = (e) => t(e.kind === 'series' ? 'top_award_series' : 'top_award', { n: e.top250 }); // «رتبه N از 250 فیلم/سریال برتر تاریخ»
   const rateChip = (r) => h('span', { class: 'rate', dir: 'ltr' }, icon('star'), String(r));
 
   // The dot beside a name: none when the film is verified, yellow when it was guessed, red when it needs attention.
@@ -260,7 +261,7 @@
     },
     frame(e,
       e.rating || marks.length ? h('span', { class: 'chips' }, e.rating ? rateChip(e.rating) : null, ...marks) : null,
-      e.top250 ? h('span', { class: 'rank-chip', dir: 'ltr', title: t('top_award', { n: e.top250 }) }, `#${e.top250}`) : null, // IMDb Top 250 rank: top-right corner, facing the rating
+      e.top250 ? h('span', { class: 'rank-chip', dir: 'ltr', title: topText(e) }, `#${e.top250}`) : null, // IMDb Top 250 rank: top-right corner, facing the rating
       inCart(e.key) ? h('span', { class: 'cart-mark' }, icon('check')) : null,
       state.picked.has(e.key) ? h('span', { class: 'pick-mark' }, icon('check')) : null,
       e.kind === 'collection' ? h('span', { class: 'stack' }, icon('layers'), t('collection_n', { n: e.members })) : null),
@@ -1969,7 +1970,7 @@
     if (e.kind === 'collection') { d.replaceChildren(...collectionDetail(e)); return; }
     const facts = [[t('runtime'), e.runtime], ...episodeFacts(e), [t('director'), peopleLinks(e.director)], [t('actors'), peopleLinks(e.actors)],
       [t('country'), e.countryList.map(countryName).join(state.lang === 'fa' ? '، ' : ', '), 'fact-country'], [t('rated'), e.rated],
-      [t('awards'), [e.top250 ? t('top_award', { n: e.top250 }) : '', e.awards].filter(Boolean).join(' · ')]].filter(([, v]) => v);
+      [t('awards'), [e.top250 ? topText(e) : '', e.awards].filter(Boolean).join(' · ')]].filter(([, v]) => v);
     const flags = flagsOf(e);
     const folder = e.locations.find((l) => l.online && !l.missing);
     const folderBlocked = folder ? null : t(e.locations.some((l) => !l.missing) ? 'open_offline' : 'open_missing');
@@ -2013,7 +2014,7 @@
         h('div', { class: 'detail-editors' }, myTagsSection(e), persianNameSection(e)),
         qualitySection(e),
         playlistSection(e),
-        e.genreList.length || e.top250 ? h('div', { class: 'detail-tags', 'aria-label': t('genres') }, e.top250 ? h('span', { class: 'tag mine top', dir: 'ltr', title: t('top_award', { n: e.top250 }) }, `#${e.top250}`) : null, ...e.genreList.map((g) => h('button', {
+        e.genreList.length || e.top250 ? h('div', { class: 'detail-tags', 'aria-label': t('genres') }, e.top250 ? h('span', { class: 'tag mine top', dir: 'ltr', title: topText(e) }, `#${e.top250}`) : null, ...e.genreList.map((g) => h('button', {
           type: 'button', class: 'tag', 'aria-pressed': String(hasGenre(g)), onclick: () => { toggleGenre(g); },
         }, genreName(g)))) : null,
         facts.length ? h('dl', { class: 'facts' }, facts.flatMap(([k, v, cls = '']) => [h('dt', {}, k), h('dd', { dir: 'auto', class: cls }, v)])) : null,
@@ -3088,7 +3089,7 @@
   async function paintTop(note) {
     const i = await api.getTop250Info();
     const date = i.updated ? new Date(i.updated).toLocaleDateString(state.lang === 'fa' ? 'fa-IR' : 'en-GB') : '';
-    $('top-status').textContent = note || (i.count ? t('top_status', { n: i.count, date }) : t('top_none'));
+    $('top-status').textContent = note || (i.count || i.series ? t('top_status', { n: i.count, s: i.series, date }) : t('top_none'));
   }
   $('top-update').addEventListener('click', async () => {
     const btn = $('top-update');
@@ -3099,7 +3100,7 @@
     try { r = await api.updateTop250(); } catch { r = { ok: false, error: 'network' }; }
     delete progressHandlers.top250;
     btn.disabled = false;
-    if (r.ok) { await refresh(true); await paintTop(t('top_done', { n: r.count })); } else await paintTop(`${t(`top_err_${r.error}`)}${r.detail ? ` (${r.detail})` : ''}`);
+    if (r.ok) { await refresh(true); await paintTop(t('top_done', { n: r.count, s: r.series })); } else await paintTop(`${t(`top_err_${r.error}`)}${r.detail ? ` (${r.detail})` : ''}`);
   });
   $('settings-btn').addEventListener('click', async () => {
     const s = await api.getSettings();

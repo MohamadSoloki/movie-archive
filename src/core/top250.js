@@ -1,7 +1,7 @@
 'use strict';
 
-// IMDb Top 250 worked out from IMDb's own free datasets (https://developer.imdb.com/non-commercial-datasets/), not scraped:
-// title.ratings.tsv.gz (rating + votes) and title.basics.tsv.gz (to keep feature films only).
+// IMDb Top 250 films and Top 250 TV series worked out from IMDb's own free datasets (https://developer.imdb.com/non-commercial-datasets/), not scraped:
+// title.ratings.tsv.gz (rating + votes) and title.basics.tsv.gz (title type: feature films, TV series, mini-series). One download feeds both lists.
 // IMDb's real list uses a private vote weighting, so this ranking is close to it, not identical.
 const zlib = require('node:zlib');
 const readline = require('node:readline');
@@ -37,14 +37,21 @@ async function eachRow(stream, fn) {
   } catch (e) { throw new ProviderError('network', `IMDb dataset: ${e.cause?.code || e.code || e.message}`); }
 }
 
-// ratings: [{id, rating, votes}] with ≥ MIN_VOTES; movies: Set of ids that are feature films → top `SIZE` by IMDb's weighted rating
-function rankMovies(ratings, movies) {
-  const pool = ratings.filter((r) => movies.has(r.id));
-  if (!pool.length) return [];
-  const mean = pool.reduce((s, r) => s + r.rating, 0) / pool.length;
-  const score = (r) => (r.votes / (r.votes + MIN_VOTES)) * r.rating + (MIN_VOTES / (r.votes + MIN_VOTES)) * mean;
-  return pool.map((r) => ({ ...r, score: score(r) })).sort((a, b) => b.score - a.score || b.votes - a.votes).slice(0, SIZE)
-    .map((r, i) => ({ imdbId: r.id, rank: i + 1, rating: r.rating, votes: r.votes }));
+// IMDb title types of each list: feature films, and TV series (a mini-series counts as a series, like IMDb's Top Rated TV)
+const KIND_OF = { movie: 'movie', tvSeries: 'series', tvMiniSeries: 'series' };
+
+// ratings: [{id, rating, votes}] with ≥ MIN_VOTES; kinds: Map id → 'movie' | 'series' → the top `SIZE` of each kind by IMDb's weighted rating
+function rankTop(ratings, kinds) {
+  const out = [];
+  for (const kind of ['movie', 'series']) {
+    const pool = ratings.filter((r) => kinds.get(r.id) === kind);
+    if (!pool.length) continue;
+    const mean = pool.reduce((s, r) => s + r.rating, 0) / pool.length;
+    const score = (r) => (r.votes / (r.votes + MIN_VOTES)) * r.rating + (MIN_VOTES / (r.votes + MIN_VOTES)) * mean;
+    pool.map((r) => ({ ...r, score: score(r) })).sort((a, b) => b.score - a.score || b.votes - a.votes).slice(0, SIZE)
+      .forEach((r, i) => out.push({ imdbId: r.id, rank: i + 1, rating: r.rating, votes: r.votes, kind }));
+  }
+  return out;
 }
 
 async function buildTop250({ fetch, onProgress }) {
@@ -54,12 +61,12 @@ async function buildTop250({ fetch, onProgress }) {
     if (Number(votes) >= MIN_VOTES) ratings.push({ id, rating: Number(rating), votes: Number(votes) });
   });
   const wanted = new Set(ratings.map((r) => r.id));
-  const movies = new Set();
+  const kinds = new Map();
   await eachRow(await openTsv(fetch, 'title.basics.tsv.gz', report(5, 100)), ([id, type, , , adult]) => {
-    if (type === 'movie' && adult !== '1' && wanted.has(id)) movies.add(id);
+    if (KIND_OF[type] && adult !== '1' && wanted.has(id)) kinds.set(id, KIND_OF[type]);
   });
-  const list = rankMovies(ratings, movies);
-  if (list.length < SIZE) throw new ProviderError('bad_data', 'IMDb dataset: too few films');
+  const list = rankTop(ratings, kinds);
+  for (const kind of ['movie', 'series']) if (list.filter((r) => r.kind === kind).length < SIZE) throw new ProviderError('bad_data', `IMDb dataset: too few ${kind} titles`);
   return list;
 }
 
@@ -67,8 +74,8 @@ function saveTop250(db, list, at = Date.now()) {
   db.exec('BEGIN');
   try {
     db.exec('DELETE FROM top250');
-    const ins = db.prepare('INSERT INTO top250(imdb_id, rank, rating, votes, updated) VALUES(?,?,?,?,?)');
-    for (const r of list) ins.run(r.imdbId, r.rank, r.rating, r.votes, at);
+    const ins = db.prepare('INSERT INTO top250(imdb_id, rank, rating, votes, updated, kind) VALUES(?,?,?,?,?,?)');
+    for (const r of list) ins.run(r.imdbId, r.rank, r.rating, r.votes, at, r.kind);
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
@@ -76,8 +83,8 @@ function saveTop250(db, list, at = Date.now()) {
 const rankMap = (db) => new Map(db.prepare('SELECT imdb_id, rank FROM top250').all().map((r) => [r.imdb_id, r.rank]));
 
 function top250Info(db) {
-  const r = db.prepare('SELECT COUNT(*) AS n, MAX(updated) AS updated FROM top250').get();
-  return { count: r.n, updated: r.updated ?? null };
+  const r = db.prepare("SELECT COALESCE(SUM(kind = 'movie'), 0) AS films, COALESCE(SUM(kind = 'series'), 0) AS series, MAX(updated) AS updated FROM top250").get();
+  return { count: r.films, series: r.series, updated: r.updated ?? null }; // count = films (the first version's field)
 }
 
-module.exports = { buildTop250, saveTop250, rankMap, top250Info, rankMovies, MIN_VOTES, SIZE };
+module.exports = { buildTop250, saveTop250, rankMap, top250Info, rankTop, MIN_VOTES, SIZE };
