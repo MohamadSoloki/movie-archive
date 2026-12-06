@@ -215,7 +215,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
 .season-picker-header { display: flex; align-items: start; justify-content: space-between; gap: .65rem; }
 #seasonPicker h2 { margin: 0; font-size: 1.15rem; }
 #seasonPickerName { color: var(--muted); overflow-wrap: anywhere; }
-#closeSeasonPicker, #close { min-width: 44px; padding: 0; font-size: 1.35rem; }
+#closeSeasonPicker { min-width: 44px; padding: 0; font-size: 1.35rem; }
 #seasonPickerScroll { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 1rem .65rem; }
 #pickWholeSeries { background: var(--wash); color: var(--ink); border: 1px solid var(--line); }
 #pickWholeSeries[aria-pressed="true"] { border-color: var(--accent); }
@@ -234,6 +234,12 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
 #seasonPickerBody { margin-block-start: .65rem; }
 #dlg h2 { margin: 0; font-size: 1.35rem; }
 .list-header { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
+.list-close {
+  display: grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px;
+  padding: 0; border: 0; background: transparent; color: var(--ink);
+  font: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer;
+}
+@media (hover: hover) { .list-close:hover { color: var(--accent); } }
 #dlg label { display: grid; gap: .25rem; color: var(--muted); font-size: .9rem; }
 #dlg label :is(input,textarea) { font-size: 1rem; }
 #dlg .sum:not(:empty) { padding: .65rem .8rem; background: var(--wash); border-radius: .5rem; }
@@ -290,7 +296,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
   <form id="form" method="dialog">
     <header class="list-header">
       <h2 id="listHeading">${x.mine}</h2>
-      <button id="close" type="button" class="chip" aria-label="${x.close}">×</button>
+      <button id="close" type="button" class="list-close" aria-label="${x.close}">×</button>
     </header>
     <div id="undoClearRow" class="undo-clear" hidden>
       <p id="undoClearMessage" role="status"></p>
