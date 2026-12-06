@@ -11,6 +11,7 @@ const { createOmdb } = require('./core/omdb.js');
 const { createJikan } = require('./core/jikan.js');
 const { savePoster } = require('./core/posters.js');
 const { runQueue, fetchMissingPosters } = require('./core/pipeline.js');
+const { focusFolderWindow } = require('./core/explorer.js');
 const { buildTop250, saveTop250, top250Info } = require('./core/top250.js');
 const fs = require('node:fs');
 const fix = require('./core/fix.js');
@@ -104,7 +105,7 @@ const RECENT_COPY_MS = 30 * 60 * 1000;
 
 function createApi({
   db, userDataDir, fetch = globalThis.fetch, listDrives = defaultListDrives, listRemovable = defaultListRemovable, eject = defaultEject,
-  openPath = async () => '', openExternal = async () => {},
+  openPath = async () => '', openExternal = async () => {}, focusFolder = focusFolderWindow,
   updater = { check: async () => ({ state: 'dev' }), download: async () => ({ state: 'dev' }), install() {} },
   concurrency = 5, translatePause = 700, now = () => Date.now(), clock = () => Date.now(), version = '',
   qr = defaultQr, lanAddress = defaultLanAddress, tunnel = createRenderTunnel(),
@@ -156,6 +157,7 @@ function createApi({
   }
 
   // Opens a stored folder in the file manager. A file (one film inside a collection folder) opens the folder that holds it.
+  const opening = new Map(); // folder path → the open in progress
   async function openRel(serial, relPath) {
     const d = db.prepare('SELECT root, online FROM drives WHERE serial = ?').get(serial);
     // the stored online flag can be stale: the drive may have been unplugged since the last refresh
@@ -163,8 +165,16 @@ function createApi({
     let abs = path.join(d.root, relPath);
     if (!fs.existsSync(abs)) return { ok: false, error: 'missing' };
     if (fs.statSync(abs).isFile()) abs = path.dirname(abs);
-    // shell.openPath answers with an error text, or '' on success
-    return (await openPath(abs)) ? { ok: false, error: 'missing' } : { ok: true };
+    // one window per folder (owner request 2026-12-06): a folder Explorer already shows is brought to the front instead of opened again;
+    // clicks that arrive while the same folder is still being opened share that one answer
+    if (opening.has(abs)) return opening.get(abs);
+    const job = (async () => {
+      if (await focusFolder(abs)) return { ok: true };
+      // shell.openPath answers with an error text, or '' on success
+      return (await openPath(abs)) ? { ok: false, error: 'missing' } : { ok: true };
+    })();
+    opening.set(abs, job);
+    try { return await job; } finally { opening.delete(abs); }
   }
 
   async function fixLocation(target, link) {
