@@ -266,9 +266,9 @@
       state.picked.has(e.key) ? h('span', { class: 'pick-mark' }, icon('check')) : null,
       e.kind === 'collection' ? h('span', { class: 'stack' }, icon('layers'), t('collection_n', { n: e.members })) : null),
     h('span', { class: 'info' },
-      h('span', { class: 'title-row' }, dotOf(e), h('span', { class: 'name', dir: 'auto' }, shownTitle(e)), e.attention === 'guess' ? confirmTick(e) : null),
+      h('span', { class: 'title-row' }, dotOf(e), h('span', { class: 'name', dir: 'auto' }, e.year ? `${shownTitle(e)} ${e.year}` : shownTitle(e)), e.attention === 'guess' ? confirmTick(e) : null), // the year is part of the name: no separate line
       e.attention === 'guess' && e.folder ? h('span', { class: 'guess-from', dir: 'auto', title: e.folder }, t('guess_folder', { name: e.folder })) : null,
-      e.year || genres.length || mine.length ? h('span', { class: 'meta' }, e.year ? h('span', { class: 'year' }, String(e.year)) : null, ...mine, ...genres) : null));
+      genres.length || mine.length ? h('span', { class: 'meta' }, ...mine, ...genres) : null));
   }
 
   // ---- AI menu: saved chats, each with its own messages; the model answers from the archive only ----
