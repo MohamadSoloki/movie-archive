@@ -20,7 +20,7 @@ function weekLater(ms) {
 
 // OMDb writes a running series as "2019–" and a finished one as "2019–2022"
 function isEnded(year) {
-  return /[–-]\s*\d{4}\s*$/.test(String(year ?? ''));
+  return /[–—-]\s*\d{4}\s*$/.test(String(year ?? ''));
 }
 
 function check({ title, weekday, time, episode }) {

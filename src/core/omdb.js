@@ -17,8 +17,8 @@ function toInfo(b) {
     actors: na(b.Actors), posterUrl: na(b.Poster),
     director: na(b.Director), awards: na(b.Awards), rated: na(b.Rated), country: na(b.Country),
     totalSeasons: Number.isInteger(+b.totalSeasons) && +b.totalSeasons > 0 ? +b.totalSeasons : null,
-    // a series written "2019–2022" has finished, "2019–" still runs; a film has no such state
-    ended: b.Type === 'series' ? /[–-]\s*\d{4}\s*$/.test(String(b.Year ?? '')) : null,
+    // a series written "2019–2022" has finished, "2019–" still runs, a bare "2019" ran and ended within that year (a mini-series); a film has no such state
+    ended: b.Type === 'series' ? /^\s*\d{4}\s*$|[–—-]\s*\d{4}\s*$/.test(String(b.Year ?? '')) : null,
   };
 }
 
