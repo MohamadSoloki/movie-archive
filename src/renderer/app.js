@@ -2646,14 +2646,14 @@
   $('cal-btn').addEventListener('click', () => openCal());
   $('cal-x').addEventListener('click', () => $('cal-dlg').close());
 
-  // ---- reports: incomplete series, titles kept on one drive only ----
+  // ---- archive and delivery reports ----
 
   const REPORTS = {
     async gaps(body) {
       const r = await api.getSeriesGaps();
       body.replaceChildren(h('p', { class: 'help' }, t('rep_gaps_help')),
         r.entries.length
-          ? h('ul', { class: 'plain members' }, r.entries.map((e) => h('li', {},
+          ? h('ul', { class: 'plain orders' }, r.entries.map((e) => h('li', { class: 'order' },
             h('button', { type: 'button', class: 'member', onclick: () => { $('rep-dlg').close(); openMember(e.key); } }, h('span', { dir: 'auto' }, e.title)),
             ...e.seasons.map((s) => h('p', { class: 'help' }, t('gap_line', { season: s.season, have: s.have, expected: s.expected, missing: s.missing.join(', ') }))))))
           : h('p', {}, t('rep_gaps_none')),
@@ -2777,19 +2777,25 @@
   Object.assign(REPORTS, {
     // income, what is still owed and the titles copied most often
     async sales(body) {
-      const s = await api.getSales({ days: salesDays });
-      const debtors = await api.getDebtors();
-      const ranges = h('div', { class: 'chips', role: 'group' }, [[30, 'sales_30'], [90, 'sales_90'], [0, 'sales_all']].map(([d, k]) => chip(t(k), null, salesDays === d, () => { salesDays = d; renderReports(); })));
-      const table = (rows, label) => h('table', { class: 'sales' }, h('thead', {}, h('tr', {}, h('th', {}, label), h('th', {}, t('sales_orders')), h('th', {}, t('sales_income')), h('th', {}, t('sales_paid')))),
-        h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, r.name), h('td', {}, String(r.orders)), h('td', {}, money(r.price)), h('td', {}, money(r.paid))))));
+      const days = salesDays;
+      const [s, debtors] = await Promise.all([api.getSales({ days }), api.getDebtors()]);
+      const ranges = h('div', { class: 'chips', role: 'group', 'aria-label': t('sales_range') }, [[30, 'sales_30'], [90, 'sales_90'], [0, 'sales_all']].map(([d, k]) => chip(t(k), null, days === d, () => { if (d !== salesDays) { salesDays = d; renderReports(); } })));
+      const totals = h('dl', { class: 'report-totals' },
+        [['sales_orders', String(s.totals.orders)], ['sales_income', money(s.totals.price)],
+          ['sales_paid', money(s.totals.paid)], ['sales_due', money(s.totals.due)]].map(([key, value]) =>
+          h('div', {}, h('dt', {}, t(key)), h('dd', {}, value))));
+      const table = (rows, label) => h('div', { class: 'report-table', tabindex: '0', role: 'region', 'aria-label': label },
+        h('table', { class: 'sales' },
+          h('thead', {}, h('tr', {}, [label, t('sales_orders'), t('sales_income'), t('sales_paid')].map((title) => h('th', { scope: 'col' }, title)))),
+          h('tbody', {}, rows.map((r) => h('tr', {}, h('th', { scope: 'row' }, r.name), h('td', {}, String(r.orders)), h('td', {}, money(r.price)), h('td', {}, money(r.paid)))))));
       body.replaceChildren(ranges,
-        h('p', { class: 'total' }, t('sales_totals', { n: s.totals.orders, price: money(s.totals.price), paid: money(s.totals.paid), due: money(s.totals.due) })),
+        totals,
         h('h3', {}, t('sales_debtors')),
         debtors.length ? h('ul', { class: 'plain orders' }, debtors.map((d) => h('li', { class: 'order' },
           h('div', { class: 'order-head' }, h('strong', { dir: 'auto' }, d.name), d.phone ? h('span', { class: 'help', dir: 'ltr' }, d.phone) : null,
             h('span', { class: 'price bad' }, money(d.due)), h('span', { class: 'help' }, t('sales_debt_orders', { n: d.orders })))))) : h('p', { class: 'help' }, t('sales_no_debt')),
         h('h3', {}, t('sales_months')), s.months.length ? table(s.months.map((m) => ({ ...m, name: monthOf(m.month) })), t('sales_month')) : h('p', { class: 'help' }, t('sales_empty')),
-        h('h3', {}, t('sales_days')), s.days.length ? table(s.days.slice(0, 31).map((d) => ({ ...d, name: dayOf(d.day) })), t('sales_day')) : null,
+        h('h3', {}, t('sales_days')), s.days.length ? table(s.days.slice(0, 31).map((d) => ({ ...d, name: dayOf(d.day) })), t('sales_day')) : h('p', { class: 'help' }, t('sales_empty')),
         h('h3', {}, t('sales_top')), s.top.length ? h('ol', { class: 'plain' }, s.top.map((x) => h('li', { dir: 'auto' }, `${x.title} · ${t('sales_top_n', { n: x.count })}`))) : h('p', { class: 'help' }, t('sales_empty')));
     },
     // every copy made for a customer, newest first, with the films in it; the same list gives the invoice again
@@ -2831,9 +2837,18 @@
         exportStatus));
       const filter = h('input', { type: 'search', list: 'customer-suggest', dir: 'auto', autocomplete: 'off', placeholder: t('order_filter_ph'), 'aria-label': t('order_filter_ph') });
       const list = h('ul', { class: 'plain orders' });
+      let filterRequest = 0;
       const paint = async () => {
+        const request = ++filterRequest;
         const name = filter.value.trim();
-        const rows = await api.getOrders(name ? { customer: name } : {});
+        let rows;
+        try {
+          rows = await api.getOrders(name ? { customer: name } : {});
+        } catch {
+          if (request === filterRequest) list.replaceChildren(h('li', { class: 'help bad', role: 'alert' }, t('rep_load_failed')));
+          return;
+        }
+        if (request !== filterRequest) return;
         list.replaceChildren(...(rows.length ? rows.map((o) => h('li', { class: 'order' },
           h('div', { class: 'order-head' },
             h('strong', { dir: 'auto' }, o.customer || t('order_nameless')),
@@ -2855,15 +2870,31 @@
     },
   });
   let repTab = 'gaps';
+  let reportRequest = 0;
 
   async function renderReports() {
-    $('rep-tabs').replaceChildren(...Object.keys(REPORTS).map((k) => chip(t(`rep_tab_${k}`), null, k === repTab, () => { repTab = k; renderReports(); })));
+    const request = ++reportRequest;
+    const tabs = $('rep-tabs');
+    const focused = tabs.contains(document.activeElement);
+    const buttons = Object.keys(REPORTS).map((key) => chip(t(`rep_tab_${key}`), null, key === repTab, () => {
+      if (key !== repTab) { repTab = key; renderReports(); }
+    }));
+    tabs.replaceChildren(...buttons);
+    if (focused) buttons.find((button) => button.getAttribute('aria-pressed') === 'true')?.focus({ preventScroll: true });
     const body = $('rep-body');
-    body.replaceChildren(h('p', { class: 'help' }, t('rep_loading')));
-    const mine = repTab;
+    body.scrollTop = 0;
+    body.setAttribute('aria-busy', 'true');
+    body.replaceChildren(h('p', { class: 'help', role: 'status' }, t('rep_loading')));
     const probe = h('div', {});
-    await REPORTS[mine](probe);
-    if (mine === repTab) body.replaceChildren(...probe.childNodes);
+    try {
+      await REPORTS[repTab](probe);
+      if (request === reportRequest) body.replaceChildren(...probe.childNodes);
+    } catch {
+      if (request === reportRequest) body.replaceChildren(h('p', { class: 'help bad', role: 'alert' }, t('rep_load_failed')),
+        h('button', { type: 'button', class: 'btn', onclick: renderReports }, t('upd_retry')));
+    } finally {
+      if (request === reportRequest) body.removeAttribute('aria-busy');
+    }
   }
 
   $('rep-btn').addEventListener('click', () => { if (!$('rep-dlg').open) $('rep-dlg').showModal(); renderReports(); });
