@@ -2,7 +2,7 @@
 (() => {
   const api = window.api;
   const $ = (id) => document.getElementById(id);
-  const state = { lang: 'fa', entries: [], selected: null, cart: new Map(), lists: [], listId: null, copies: [], reports: {}, selecting: false, picked: new Set(), copyDest: '', copyPlan: null, copying: false, delivered: {}, removable: [], query: '', shown: 0, tab: 'all', genres: [], genreCounts: [], tags: [], tagCounts: [], countries: [], countryCounts: [], knownTags: [], attention: [], attentionCounts: { ok: 0, guess: 0, problem: 0 }, quality: [], qualityCounts: {}, sort: 'name', rootCount: 0, copyFolder: '' };
+  const state = { lang: 'fa', entries: [], selected: null, cart: new Map(), lists: [], listId: null, copies: [], reports: {}, selecting: false, picked: new Set(), copyDest: '', copyPlan: null, copying: false, activeCopyListId: null, delivered: {}, removable: [], query: '', shown: 0, tab: 'all', genres: [], genreCounts: [], tags: [], tagCounts: [], countries: [], countryCounts: [], knownTags: [], attention: [], attentionCounts: { ok: 0, guess: 0, problem: 0 }, quality: [], qualityCounts: {}, sort: 'name', rootCount: 0, copyFolder: '' };
   const t = (key, vars) => window.i18n.t(state.lang, key, vars);
   const genreName = (g) => window.i18n.genreLabel(state.lang, g);
   const countryName = (g) => window.i18n.countryLabel(state.lang, g);
@@ -682,7 +682,7 @@
         if (!r.ok) return;
         if (state.selected === key) state.selected = null;
         state.cart.delete(key);
-        renderCartBadge();
+        renderPendingListsBadge();
         await refresh(true);
         setStatus(t('menu_hidden'));
       }, false, 'danger'],
@@ -1304,7 +1304,7 @@
     if (!r.ok) return;
     for (const key of keys) { state.cart.delete(key); if (state.selected === key) state.selected = null; }
     state.picked.clear();
-    renderCartBadge();
+    renderPendingListsBadge();
     await refresh(true);
     setStatus(t('sel_hidden', { n: r.count }));
   }
@@ -1331,7 +1331,7 @@
 
   function toggleCart(key, title) {
     if (state.cart.has(key)) { state.cart.delete(key); delete currentList()?.picks[key]; } else state.cart.set(key, title);
-    renderCartBadge();
+    renderPendingListsBadge();
     saveLists();
     const cardEl = [...document.querySelectorAll('.card')].find((c) => c.dataset.key === key);
     if (cardEl) {
@@ -1341,9 +1341,11 @@
     if ($('copy-dlg').open) renderCopy();
   }
 
-  function renderCartBadge() {
-    $('copy-badge').hidden = !state.cart.size;
-    $('copy-badge').textContent = String(state.cart.size);
+  function renderPendingListsBadge() {
+    const count = state.lists.filter((list) => list.cart.size > 0 && list.id !== state.activeCopyListId).length;
+    const badge = $('copy-badge');
+    badge.hidden = count === 0;
+    badge.textContent = String(count);
   }
 
   const rateOf = (n) => (n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
@@ -1526,6 +1528,8 @@
   async function runCopy() {
     if (state.copying) { api.cancelTransfer(); return; }
     state.copying = true;
+    state.activeCopyListId = state.listId;
+    renderPendingListsBadge();
     copyMsg('');
     $('copy-bar').hidden = false;
     $('copy-bar').value = 0;
@@ -1546,6 +1550,8 @@
         customer: $('copy-customer').value.trim(), phone: $('copy-phone').value.trim(), note: $('copy-note').value.trim(), source: listSource() });
     } catch { r = { ok: false, error: 'busy' }; }
     state.copying = false;
+    state.activeCopyListId = null;
+    renderPendingListsBadge();
     $('copy-bar').hidden = true;
     $('copy-file-bar').hidden = true;
     $('copy-speed').hidden = true;
@@ -1741,7 +1747,7 @@
     $('copy-customer').value = l.customer; // each list keeps its own customer, phone and note
     $('copy-phone').value = l.phone;
     $('copy-note').value = l.note;
-    renderCartBadge();
+    renderPendingListsBadge();
     renderGrid(); // the check marks on the cards belong to the list on screen
     renderCopy();
     updateCopyPlan();
@@ -2005,7 +2011,7 @@
             if (!result.ok) setStatus(errText(result.error));
           },
         }, icon('folder'), t('open_folder'))),
-        e.manual ? h('div', { class: 'hero-actions' },
+        e.manual ? h('div', { class: 'hero-actions hero-actions-edit' },
           h('button', { type: 'button', class: 'btn', onclick: () => openManual(e) }, icon('tag'), t('manual_edit')),
           // an entry typed by hand can still be filled from a link: the same Online Info Fix as every other title
           h('button', {
@@ -2599,9 +2605,8 @@
     const box = h('section', { class: 'airing' });
     api.getAiring(e.key).then((a) => {
       if (state.selected !== e.key) return;
-      if (!a.canAir && !a.reminder) {
-        if (a.ended) box.append(h('h3', {}, t('airing_title')), h('p', { class: 'help' }, t('airing_ended')));
-        else box.remove();
+      if (a.ended || (!a.canAir && !a.reminder)) {
+        box.remove();
         return;
       }
       box.append(h('h3', {}, t('airing_title')));
@@ -2641,14 +2646,14 @@
   $('cal-btn').addEventListener('click', () => openCal());
   $('cal-x').addEventListener('click', () => $('cal-dlg').close());
 
-  // ---- reports: incomplete series, titles kept on one drive only ----
+  // ---- archive and delivery reports ----
 
   const REPORTS = {
     async gaps(body) {
       const r = await api.getSeriesGaps();
       body.replaceChildren(h('p', { class: 'help' }, t('rep_gaps_help')),
         r.entries.length
-          ? h('ul', { class: 'plain members' }, r.entries.map((e) => h('li', {},
+          ? h('ul', { class: 'plain orders' }, r.entries.map((e) => h('li', { class: 'order' },
             h('button', { type: 'button', class: 'member', onclick: () => { $('rep-dlg').close(); openMember(e.key); } }, h('span', { dir: 'auto' }, e.title)),
             ...e.seasons.map((s) => h('p', { class: 'help' }, t('gap_line', { season: s.season, have: s.have, expected: s.expected, missing: s.missing.join(', ') }))))))
           : h('p', {}, t('rep_gaps_none')),
@@ -2743,7 +2748,8 @@
     for (const k of wanted) { if (!l.cart.has(k)) continue; if (chosen.has(k)) l.picks[k] = chosen.get(k); else delete l.picks[k]; }
     l.phoneKeys = new Set(wanted.filter((k) => l.phoneKeys.has(k) || diff.add.includes(k)));
     l.changed = l.id !== state.listId;
-    if (l.id === state.listId) { state.cart = l.cart; renderCartBadge(); renderGrid(); if ($('copy-dlg').open) { renderCopy(); updateCopyPlan(); } }
+    renderPendingListsBadge();
+    if (l.id === state.listId) { state.cart = l.cart; renderGrid(); if ($('copy-dlg').open) { renderCopy(); updateCopyPlan(); } }
     saveLists();
     renderListSelect();
     const live = running ? await api.updateTransfer({ add: diff.add, remove: diff.remove, picks: Object.fromEntries(diff.add.filter((k) => l.picks[k]).map((k) => [k, l.picks[k]])) }) : null;
@@ -2771,19 +2777,25 @@
   Object.assign(REPORTS, {
     // income, what is still owed and the titles copied most often
     async sales(body) {
-      const s = await api.getSales({ days: salesDays });
-      const debtors = await api.getDebtors();
-      const ranges = h('div', { class: 'chips', role: 'group' }, [[30, 'sales_30'], [90, 'sales_90'], [0, 'sales_all']].map(([d, k]) => chip(t(k), null, salesDays === d, () => { salesDays = d; renderReports(); })));
-      const table = (rows, label) => h('table', { class: 'sales' }, h('thead', {}, h('tr', {}, h('th', {}, label), h('th', {}, t('sales_orders')), h('th', {}, t('sales_income')), h('th', {}, t('sales_paid')))),
-        h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, r.name), h('td', {}, String(r.orders)), h('td', {}, money(r.price)), h('td', {}, money(r.paid))))));
+      const days = salesDays;
+      const [s, debtors] = await Promise.all([api.getSales({ days }), api.getDebtors()]);
+      const ranges = h('div', { class: 'chips', role: 'group', 'aria-label': t('sales_range') }, [[30, 'sales_30'], [90, 'sales_90'], [0, 'sales_all']].map(([d, k]) => chip(t(k), null, days === d, () => { if (d !== salesDays) { salesDays = d; renderReports(); } })));
+      const totals = h('dl', { class: 'report-totals' },
+        [['sales_orders', String(s.totals.orders)], ['sales_income', money(s.totals.price)],
+          ['sales_paid', money(s.totals.paid)], ['sales_due', money(s.totals.due)]].map(([key, value]) =>
+          h('div', {}, h('dt', {}, t(key)), h('dd', {}, value))));
+      const table = (rows, label) => h('div', { class: 'report-table', tabindex: '0', role: 'region', 'aria-label': label },
+        h('table', { class: 'sales' },
+          h('thead', {}, h('tr', {}, [label, t('sales_orders'), t('sales_income'), t('sales_paid')].map((title) => h('th', { scope: 'col' }, title)))),
+          h('tbody', {}, rows.map((r) => h('tr', {}, h('th', { scope: 'row' }, r.name), h('td', {}, String(r.orders)), h('td', {}, money(r.price)), h('td', {}, money(r.paid)))))));
       body.replaceChildren(ranges,
-        h('p', { class: 'total' }, t('sales_totals', { n: s.totals.orders, price: money(s.totals.price), paid: money(s.totals.paid), due: money(s.totals.due) })),
+        totals,
         h('h3', {}, t('sales_debtors')),
         debtors.length ? h('ul', { class: 'plain orders' }, debtors.map((d) => h('li', { class: 'order' },
           h('div', { class: 'order-head' }, h('strong', { dir: 'auto' }, d.name), d.phone ? h('span', { class: 'help', dir: 'ltr' }, d.phone) : null,
             h('span', { class: 'price bad' }, money(d.due)), h('span', { class: 'help' }, t('sales_debt_orders', { n: d.orders })))))) : h('p', { class: 'help' }, t('sales_no_debt')),
         h('h3', {}, t('sales_months')), s.months.length ? table(s.months.map((m) => ({ ...m, name: monthOf(m.month) })), t('sales_month')) : h('p', { class: 'help' }, t('sales_empty')),
-        h('h3', {}, t('sales_days')), s.days.length ? table(s.days.slice(0, 31).map((d) => ({ ...d, name: dayOf(d.day) })), t('sales_day')) : null,
+        h('h3', {}, t('sales_days')), s.days.length ? table(s.days.slice(0, 31).map((d) => ({ ...d, name: dayOf(d.day) })), t('sales_day')) : h('p', { class: 'help' }, t('sales_empty')),
         h('h3', {}, t('sales_top')), s.top.length ? h('ol', { class: 'plain' }, s.top.map((x) => h('li', { dir: 'auto' }, `${x.title} · ${t('sales_top_n', { n: x.count })}`))) : h('p', { class: 'help' }, t('sales_empty')));
     },
     // every copy made for a customer, newest first, with the films in it; the same list gives the invoice again
@@ -2825,9 +2837,18 @@
         exportStatus));
       const filter = h('input', { type: 'search', list: 'customer-suggest', dir: 'auto', autocomplete: 'off', placeholder: t('order_filter_ph'), 'aria-label': t('order_filter_ph') });
       const list = h('ul', { class: 'plain orders' });
+      let filterRequest = 0;
       const paint = async () => {
+        const request = ++filterRequest;
         const name = filter.value.trim();
-        const rows = await api.getOrders(name ? { customer: name } : {});
+        let rows;
+        try {
+          rows = await api.getOrders(name ? { customer: name } : {});
+        } catch {
+          if (request === filterRequest) list.replaceChildren(h('li', { class: 'help bad', role: 'alert' }, t('rep_load_failed')));
+          return;
+        }
+        if (request !== filterRequest) return;
         list.replaceChildren(...(rows.length ? rows.map((o) => h('li', { class: 'order' },
           h('div', { class: 'order-head' },
             h('strong', { dir: 'auto' }, o.customer || t('order_nameless')),
@@ -2849,15 +2870,31 @@
     },
   });
   let repTab = 'gaps';
+  let reportRequest = 0;
 
   async function renderReports() {
-    $('rep-tabs').replaceChildren(...Object.keys(REPORTS).map((k) => chip(t(`rep_tab_${k}`), null, k === repTab, () => { repTab = k; renderReports(); })));
+    const request = ++reportRequest;
+    const tabs = $('rep-tabs');
+    const focused = tabs.contains(document.activeElement);
+    const buttons = Object.keys(REPORTS).map((key) => chip(t(`rep_tab_${key}`), null, key === repTab, () => {
+      if (key !== repTab) { repTab = key; renderReports(); }
+    }));
+    tabs.replaceChildren(...buttons);
+    if (focused) buttons.find((button) => button.getAttribute('aria-pressed') === 'true')?.focus({ preventScroll: true });
     const body = $('rep-body');
-    body.replaceChildren(h('p', { class: 'help' }, t('rep_loading')));
-    const mine = repTab;
+    body.scrollTop = 0;
+    body.setAttribute('aria-busy', 'true');
+    body.replaceChildren(h('p', { class: 'help', role: 'status' }, t('rep_loading')));
     const probe = h('div', {});
-    await REPORTS[mine](probe);
-    if (mine === repTab) body.replaceChildren(...probe.childNodes);
+    try {
+      await REPORTS[repTab](probe);
+      if (request === reportRequest) body.replaceChildren(...probe.childNodes);
+    } catch {
+      if (request === reportRequest) body.replaceChildren(h('p', { class: 'help bad', role: 'alert' }, t('rep_load_failed')),
+        h('button', { type: 'button', class: 'btn', onclick: renderReports }, t('upd_retry')));
+    } finally {
+      if (request === reportRequest) body.removeAttribute('aria-busy');
+    }
   }
 
   $('rep-btn').addEventListener('click', () => { if (!$('rep-dlg').open) $('rep-dlg').showModal(); renderReports(); });

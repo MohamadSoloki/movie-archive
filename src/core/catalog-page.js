@@ -233,6 +233,13 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
 #seasonPicker .episode-field { display: grid; gap: .2rem; font-size: .9rem; }
 #seasonPickerBody { margin-block-start: .65rem; }
 #dlg h2 { margin: 0; font-size: 1.35rem; }
+.list-header { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
+.list-close {
+  display: grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px;
+  padding: 0; border: 0; background: transparent; color: var(--ink);
+  font: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer;
+}
+@media (hover: hover) { .list-close:hover { color: var(--accent); } }
 #dlg label { display: grid; gap: .25rem; color: var(--muted); font-size: .9rem; }
 #dlg label :is(input,textarea) { font-size: 1rem; }
 #dlg .sum:not(:empty) { padding: .65rem .8rem; background: var(--wash); border-radius: .5rem; }
@@ -245,8 +252,10 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
 .wide { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 1.2rem 0; display: grid; gap: 0.6rem; justify-items: center; }
 .skip-link { position: fixed; z-index: 4; inset: .5rem .5rem auto auto; transform: translateY(-150%); background: var(--card); color: var(--accent); padding: .5rem 1rem; border-radius: .5rem; }
 .skip-link:focus { transform: none; }
-.undo-clear { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.undo-clear { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
 .undo-clear p { margin: 0; }
+.undo-progress { display: block; grid-column: 1 / -1; height: 2px; overflow: hidden; border-radius: 999px; background: var(--line); }
+.undo-progress span { display: block; height: 100%; background: var(--accent); transform-origin: right center; }
 </style>
 </head>
 <body>
@@ -287,10 +296,14 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
 </dialog>
 <dialog id="dlg" aria-labelledby="listHeading">
   <form id="form" method="dialog">
-    <h2 id="listHeading">${x.mine}</h2>
+    <header class="list-header">
+      <h2 id="listHeading">${x.mine}</h2>
+      <button id="close" type="button" class="list-close" aria-label="${x.close}">×</button>
+    </header>
     <div id="undoClearRow" class="undo-clear" hidden>
       <p id="undoClearMessage" role="status"></p>
       <button id="undoClear" type="button" class="chip">${x.undo}</button>
+      <span id="undoProgress" class="undo-progress" aria-hidden="true" hidden><span></span></span>
     </div>
     <ul id="mine"></ul>
     <div class="sum" id="sum"></div>
@@ -304,7 +317,6 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     <p class="msg" id="msg" role="status"></p>
     <button type="submit" id="submit" class="big">${x.submit}</button>
     <button type="button" id="clearAll" class="big quiet">${x.clearAll}</button>
-    <button type="button" id="close" class="big quiet">${x.close}</button>
   </form>
 </dialog>
 <dialog id="seasonPicker" aria-labelledby="seasonPickerTitle">
@@ -911,10 +923,15 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     loadShopInfo();
   };
   $('close').onclick = function () { $('dlg').close(); };
-  var clearedSelection = null;
+  var clearedSelection = null, undoTimer, undoAnimation;
+  var titleUndoDuration = 5000;
   function dismissUndo() {
+    clearTimeout(undoTimer);
+    undoAnimation?.cancel();
+    undoAnimation = null;
     clearedSelection = null;
     $('undoClearRow').hidden = true;
+    $('undoProgress').hidden = true;
   }
   $('dlg').addEventListener('close', function () {
     $('shopCode').value = '';
@@ -923,6 +940,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     if (activeDetail) renderTitle(activeDetail);
   });
   function removeFromList(key) {
+    dismissUndo();
     clearedSelection = { chosen: chosen, sel: sel, key: key };
     chosen = key ? { ...chosen } : {};
     sel = key ? { ...sel } : {};
@@ -931,6 +949,21 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     $('undoClearRow').hidden = false;
     $('undoClearMessage').textContent = key ? T.removedTitle : T.clearedList;
     $('undoClear').focus();
+    if (key) {
+      var progress = $('undoProgress');
+      progress.hidden = false;
+      if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        undoAnimation = progress.firstElementChild.animate(
+          [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }],
+          { duration: titleUndoDuration, fill: 'forwards' }
+        );
+      }
+      undoTimer = setTimeout(function () {
+        var restoreFocus = document.activeElement === $('undoClear');
+        dismissUndo();
+        if (restoreFocus && $('dlg').open) ($('mine').querySelector('button') || $('close')).focus();
+      }, titleUndoDuration);
+    }
   }
   $('clearAll').onclick = function () { removeFromList(); };
   $('undoClear').onclick = function () {
