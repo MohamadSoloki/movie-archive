@@ -259,7 +259,6 @@
 
   function card(e) {
     const mine = e.tags.map((g) => h('span', { class: 'mine', dir: 'auto' }, icon('tag'), g));
-    if (e.top250) mine.unshift(h('span', { class: 'mine top', dir: 'ltr', title: t('top_award', { n: e.top250 }) }, `#${e.top250}`)); // IMDb Top 250 rank, first beside the year
     const genres = e.genres.map((g) => h('span', {}, genreName(g)));
     const marks = (e.badges || []).map((b) => h('span', { class: `qchip q-${b}` }, t(`qb_${b}`)));
     return h('button', {
@@ -270,6 +269,7 @@
     },
     frame(e,
       e.rating || marks.length ? h('span', { class: 'chips' }, e.rating ? rateChip(e.rating) : null, ...marks) : null,
+      e.top250 ? h('span', { class: 'rank-chip', dir: 'ltr', title: t('top_award', { n: e.top250 }) }, `#${e.top250}`) : null, // IMDb Top 250 rank: top-right corner, facing the rating
       inCart(e.key) ? h('span', { class: 'cart-mark' }, icon('check')) : null,
       state.picked.has(e.key) ? h('span', { class: 'pick-mark' }, icon('check')) : null,
       e.kind === 'collection' ? h('span', { class: 'stack' }, icon('layers'), t('collection_n', { n: e.members })) : null),

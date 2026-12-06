@@ -446,6 +446,7 @@ dialog[open] { animation: pop 0.18s ease-out; }
 .qchip { display: inline-flex; align-items: center; height: 1.6rem; padding: 0 0.55rem; border-radius: 999px; background: rgba(10, 12, 20, 0.78); color: #fff; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
 .meta .mine { padding: 0 0.45rem; border-radius: 999px; font-size: 0.76rem; height: 1.2rem; }
 .tag.mine { padding-inline-end: 0.25rem; }
+.rank-chip { position: absolute; inset-block-start: 0.55rem; right: 0.55rem; display: inline-flex; align-items: center; height: 1.6rem; padding: 0 0.55rem; border-radius: 999px; background: #ffe2a5; color: #17283b; font-size: 0.82rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .mine.top { background: #ffe2a5; color: #17283b; } /* IMDb Top 250 rank chip: gold, like the poster rating chip */
 .tag.mine.top { padding-inline-end: 0.5rem; }
 .tag .x { display: inline-grid; place-items: center; width: 1.2rem; height: 1.2rem; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
