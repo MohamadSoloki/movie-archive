@@ -1415,6 +1415,15 @@ function createApi({
       search.invalidate();
       return { ok: true, count };
     },
+    // "Remove" on a folder-review row: hides the row's folders (same as hideEntry); the disk is never touched, restore in Settings or by adding the folder again
+    async hideLocations(ids) {
+      let count = 0;
+      for (const id of (Array.isArray(ids) ? ids : []).slice(0, 500)) {
+        if (Number.isInteger(id)) count += db.prepare('UPDATE locations SET hidden = 1 WHERE id = ? AND hidden = 0').run(id).changes;
+      }
+      search.invalidate();
+      return { ok: count > 0, count, ...(count ? {} : { error: 'unknown' }) };
+    },
     async getHidden() {
       return db.prepare(`SELECT l.id, l.rel_path AS relPath, COALESCE(d.label, l.drive_serial) AS driveLabel, COALESCE(t.title, l.parsed_title, l.folder_name) AS title
         FROM locations l LEFT JOIN drives d ON d.serial = l.drive_serial LEFT JOIN titles t ON t.id = l.title_id

@@ -445,6 +445,15 @@
         },
       }, input, h('button', { type: 'submit', class: 'btn' }, t('fix_apply'))));
     }
+    kids.push(h('button', {
+      type: 'button', class: 'btn danger', title: t('grp_remove_hint'),
+      onclick: async () => {
+        if (!window.confirm(t('grp_remove_confirm', { title: r.title, folder: g.title }))) return;
+        const x = await api.hideLocations(r.locationIds);
+        if (!x.ok) { msg.textContent = errText(x.error); return; }
+        await refresh(true);
+      },
+    }, icon('trash'), t('grp_remove')));
     const chipState = r.attention === 'ok' ? h('span', { class: 'grp-state ok' }, icon('check'), t('grp_verified'))
       : h('span', { class: `grp-state ${r.attention === 'guess' ? 'guess' : 'bad'}` }, t(`badge_${r.reason || 'review'}`));
     return h('li', { class: 'grp-row' },
