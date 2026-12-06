@@ -79,6 +79,8 @@ CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, title TEXT NOT NULL DEF
 CREATE TABLE IF NOT EXISTS chat_messages(
   id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL, role TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ok', content TEXT NOT NULL DEFAULT '', keys TEXT, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS chat_messages_chat ON chat_messages(chat_id, id);
+-- IMDb Top 250 worked out from IMDb's free datasets (core/top250.js); rank 1..250, replaced whole on each update
+CREATE TABLE IF NOT EXISTS top250(imdb_id TEXT PRIMARY KEY, rank INTEGER NOT NULL, rating REAL, votes INTEGER, updated INTEGER);
 -- episodes per season of a series (typed by the owner, or read from its folder); manual = 1 means a scan never changes the number
 CREATE TABLE IF NOT EXISTS season_counts(title_id INTEGER NOT NULL, season INTEGER NOT NULL, episodes INTEGER NOT NULL, manual INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(title_id, season));
 -- series calendar: one row per show; due is the next air time (epoch ms, local clock), moved a week on each tick

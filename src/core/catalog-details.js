@@ -52,6 +52,7 @@ function catalogDetail(db, entry, archiveSeasons, entries) {
     director: present(entry.director),
     runtime: present(entry.runtime),
     awards: present(entry.awards),
+    top250: entry.top250 ?? null,
     episodic: entry.kind === 'series' || result.length > 0,
     totalSeasons: entry.totalSeasons ?? null,
     availableSeasons: archiveSeasons.length,

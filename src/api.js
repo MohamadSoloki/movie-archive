@@ -11,6 +11,7 @@ const { createOmdb } = require('./core/omdb.js');
 const { createJikan } = require('./core/jikan.js');
 const { savePoster } = require('./core/posters.js');
 const { runQueue, fetchMissingPosters } = require('./core/pipeline.js');
+const { buildTop250, saveTop250, top250Info } = require('./core/top250.js');
 const fs = require('node:fs');
 const fix = require('./core/fix.js');
 const { createTranslator, translateCached, pretranslate } = require('./core/translate.js');
@@ -90,7 +91,7 @@ function catalogRow(e, lang) {
   return {
     k: e.key, t: e.title, f: e.persianName ?? null, y: e.year ?? null, g: e.genreList.map((g) => genreLabel(lang, g)), r: na(e.rating), b: badgesOf(e.quality),
     a: [...e.aliases, ...persianNames(e), ...[na(e.director), na(e.actors)].filter(Boolean)], p: !!e.posterFile,
-    kd: e.section ?? (e.kind === 'other' ? 'anime' : e.kind), s: e.kind === 'series' ? seasons : 0, o: e.addedOrder, d: na(e.director),
+    kd: e.section ?? (e.kind === 'other' ? 'anime' : e.kind), s: e.kind === 'series' ? seasons : 0, o: e.addedOrder, d: na(e.director), tp: e.top250 ?? null,
   };
 }
 
@@ -122,6 +123,7 @@ function createApi({
   });
   let queueRunning = false; // the matching queue and the poster job never run together
   let postersBusy = false;
+  let top250Busy = false;
   const pendingCount = () => db.prepare("SELECT COUNT(*) c FROM locations WHERE status = 'pending' AND missing = 0").get().c;
 
   // is this folder (drive + relative path) inside an archive folder, or itself a single archive folder?
@@ -961,6 +963,17 @@ function createApi({
         if (saved) search.invalidate();
         return { saved, skipped: false };
       } catch { return { saved: 0, skipped: false }; } finally { postersBusy = false; }
+    },
+    // IMDb Top 250 (owner request 2026-12-06): worked out from IMDb's free datasets, stored in `top250`, shown as `#N` on cards
+    async getTop250Info() { return top250Info(db); },
+    async updateTop250(onProgress) {
+      if (top250Busy) return { ok: false, error: 'busy' };
+      top250Busy = true;
+      try {
+        saveTop250(db, await buildTop250({ fetch, onProgress }), now());
+        search.invalidate();
+        return { ok: true, ...top250Info(db) };
+      } catch (e) { return { ok: false, error: e.kind || 'network', detail: e.message }; } finally { top250Busy = false; }
     },
     // light: the grid only needs small entries; the whole one comes from getEntry when a card is opened
     async getEntries(opts = {}) {
