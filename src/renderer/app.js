@@ -259,6 +259,7 @@
 
   function card(e) {
     const mine = e.tags.map((g) => h('span', { class: 'mine', dir: 'auto' }, icon('tag'), g));
+    if (e.top250) mine.unshift(h('span', { class: 'mine top', dir: 'ltr', title: t('top_award', { n: e.top250 }) }, `#${e.top250}`)); // IMDb Top 250 rank, first beside the year
     const genres = e.genres.map((g) => h('span', {}, genreName(g)));
     const marks = (e.badges || []).map((b) => h('span', { class: `qchip q-${b}` }, t(`qb_${b}`)));
     return h('button', {
@@ -1977,7 +1978,8 @@
     d.hidden = false;
     if (e.kind === 'collection') { d.replaceChildren(...collectionDetail(e)); return; }
     const facts = [[t('runtime'), e.runtime], ...episodeFacts(e), [t('director'), peopleLinks(e.director)], [t('actors'), peopleLinks(e.actors)],
-      [t('country'), e.countryList.map(countryName).join(state.lang === 'fa' ? '، ' : ', '), 'fact-country'], [t('rated'), e.rated], [t('awards'), e.awards]].filter(([, v]) => v);
+      [t('country'), e.countryList.map(countryName).join(state.lang === 'fa' ? '، ' : ', '), 'fact-country'], [t('rated'), e.rated],
+      [t('awards'), [e.top250 ? t('top_award', { n: e.top250 }) : '', e.awards].filter(Boolean).join(' · ')]].filter(([, v]) => v);
     const flags = flagsOf(e);
     const folder = e.locations.find((l) => l.online && !l.missing);
     const folderBlocked = folder ? null : t(e.locations.some((l) => !l.missing) ? 'open_offline' : 'open_missing');
@@ -2021,7 +2023,7 @@
         h('div', { class: 'detail-editors' }, myTagsSection(e), persianNameSection(e)),
         qualitySection(e),
         playlistSection(e),
-        e.genreList.length ? h('div', { class: 'detail-tags', 'aria-label': t('genres') }, e.genreList.map((g) => h('button', {
+        e.genreList.length || e.top250 ? h('div', { class: 'detail-tags', 'aria-label': t('genres') }, e.top250 ? h('span', { class: 'tag mine top', dir: 'ltr', title: t('top_award', { n: e.top250 }) }, `#${e.top250}`) : null, ...e.genreList.map((g) => h('button', {
           type: 'button', class: 'tag', 'aria-pressed': String(hasGenre(g)), onclick: () => { toggleGenre(g); },
         }, genreName(g)))) : null,
         facts.length ? h('dl', { class: 'facts' }, facts.flatMap(([k, v, cls = '']) => [h('dt', {}, k), h('dd', { dir: 'auto', class: cls }, v)])) : null,
@@ -3093,8 +3095,25 @@
   loadCode();
   $('set-catalog-code').addEventListener('change', syncCatalogCodeOptions);
 
+  async function paintTop(note) {
+    const i = await api.getTop250Info();
+    const date = i.updated ? new Date(i.updated).toLocaleDateString(state.lang === 'fa' ? 'fa-IR' : 'en-GB') : '';
+    $('top-status').textContent = note || (i.count ? t('top_status', { n: i.count, date }) : t('top_none'));
+  }
+  $('top-update').addEventListener('click', async () => {
+    const btn = $('top-update');
+    btn.disabled = true;
+    progressHandlers.top250 = (p) => { $('top-status').textContent = t('top_busy', { p: p.percent }); };
+    $('top-status').textContent = t('top_busy', { p: 0 });
+    let r;
+    try { r = await api.updateTop250(); } catch { r = { ok: false, error: 'network' }; }
+    delete progressHandlers.top250;
+    btn.disabled = false;
+    if (r.ok) { await refresh(true); await paintTop(t('top_done', { n: r.count })); } else await paintTop(`${t(`top_err_${r.error}`)}${r.detail ? ` (${r.detail})` : ''}`);
+  });
   $('settings-btn').addEventListener('click', async () => {
     const s = await api.getSettings();
+    paintTop();
     renderToken.placeholder = await api.hasRenderToken() ? t('render_token_saved') : '';
     paintPhone();
     $('set-key').value = s.omdbKey;

@@ -85,14 +85,15 @@ function renderDetailView({ body, title, data, text, element, formatNumber, post
   if (credits.length) section(text.people, [e('dl', {}, credits.flatMap(([label, value]) => [
     e('dt', {}, [label]), e('dd', { dir: 'auto' }, [value]),
   ]))]);
-  if (data.awards) {
-    const rows = awardRows(data.awards, text);
-    section(text.awards, rows.length ? [e('ul', { class: 'award-list' }, rows.map((row) =>
+  if (data.top250 || data.awards) {
+    const rank = data.top250 ? e('p', { class: 'top-rank', dir: 'auto' }, ['🏅 ' + text.topRank.replace('{n}', data.top250)]) : '';
+    const rows = data.awards ? awardRows(data.awards, text) : [];
+    section(text.awards, [rank, ...(!data.awards ? [] : rows.length ? [e('ul', { class: 'award-list' }, rows.map((row) =>
       e('li', { class: 'award-row' + (row.nomination ? ' award-nomination' : '') + (row.total ? ' award-total' : '') }, [
         e('span', { class: 'award-icon', 'aria-hidden': 'true' }, [row.icon]),
         e('span', { class: 'award-name', dir: 'auto' }, [row.name]),
         e('bdi', { class: 'award-count', dir: 'ltr' }, [formatNumber(row.count) + 'x']),
-      ])))] : [e('p', { dir: 'auto' }, [data.awards])]);
+      ])))] : [e('p', { dir: 'auto' }, [data.awards])])]);
   }
   if (data.episodic) {
     const counts = [];

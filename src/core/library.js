@@ -1,6 +1,7 @@
 'use strict';
 const { qualityOf, mergeQuality } = require('./quality.js');
 const { splitCountries } = require('./countries.js');
+const { rankMap } = require('./top250.js');
 
 // one shared collator: building it per comparison is what made sorting thousands of titles slow
 const collator = new Intl.Collator(undefined, { sensitivity: 'base' });
@@ -10,6 +11,7 @@ function listEntries(db) {
   const locs = db.prepare(`SELECT l.*, d.label AS drive_label, COALESCE(d.online, 0) AS drive_online
     FROM locations l LEFT JOIN drives d ON d.serial = l.drive_serial WHERE l.hidden = 0 ORDER BY l.id`).all();
   const titles = new Map(db.prepare('SELECT * FROM titles').all().map((t) => [t.id, t]));
+  const top = rankMap(db); // imdb id → rank in the IMDb Top 250 (empty until the owner updates it)
   const tagsByLoc = new Map();
   for (const r of db.prepare('SELECT location_id, tag FROM tags').all()) {
     if (!tagsByLoc.has(r.location_id)) tagsByLoc.set(r.location_id, []);
@@ -63,7 +65,7 @@ function listEntries(db) {
         key: `t:${t.id}`, titleId: t.id, locationId: null, title: t.title, year: t.year, type: t.type, plot: t.plot, plotFa: t.plot_fa || null,
         genres: t.genres, rating: t.rating, runtime: t.runtime, actors: t.actors, posterFile: t.poster_file,
         status: 'matched', guessed: false, locations: [],
-        imdbId: t.imdb_id, genreList: t.genres ? t.genres.split(', ') : [], director: t.director, awards: t.awards,
+        imdbId: t.imdb_id, top250: top.get(t.imdb_id) ?? null, genreList: t.genres ? t.genres.split(', ') : [], director: t.director, awards: t.awards,
         rated: t.rated, country: t.country, countryList: splitCountries(t.country), totalSeasons: t.total_seasons, ended: t.ended == null ? null : !!t.ended, kind: kindOf(t.type), addedOrder: l.id, userTags: [],
         manual: t.source === 'manual', // typed by the owner, not found online
         seasonCounts: countsByTitle.get(t.id) ?? [], // episodes per season the owner typed or the folder showed
@@ -211,7 +213,7 @@ function lightOf(e) {
   return {
     key: e.key, title: e.title, persianName: e.persianName ?? null, year: e.year, rating: e.rating, posterFile: e.posterFile, kind: e.kind,
     folder: e.attention === 'guess' ? (e.locations[0]?.folderName ?? null) : null, // a guess shows the folder it was made from
-    attention: e.attention, genres: e.genreList.slice(0, 2), tags: e.userTags.slice(0, 2), reason: reasonOf(e), badges: badgesOf(e.quality), members: e.members ? e.members.length : 0,
+    attention: e.attention, top250: e.top250 ?? null, genres: e.genreList.slice(0, 2), tags: e.userTags.slice(0, 2), reason: reasonOf(e), badges: badgesOf(e.quality), members: e.members ? e.members.length : 0,
   };
 }
 

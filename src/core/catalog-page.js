@@ -30,7 +30,7 @@ const TEXT = {
     fullSeason: 'کل فصل', episodeField: 'شمارهٔ قسمت‌ها', episodeDisclosure: 'قسمت‌ها', emptySeasonPick: 'فصل یا قسمت دلخواهت را انتخاب کن.',
     episodeNumbersOnly: 'شمارهٔ قسمت را با عدد وارد کن. برای چند قسمت از فاصله، ویرگول یا خط تیره استفاده کن.',
     lastAvailableEpisode: 'آخرین قسمت این فصل', noEpisodeNumbers: 'شمارهٔ قسمت‌های این فصل هنوز ثبت نشده. می‌توانی فصل کامل را انتخاب کنی.',
-    synopsis: 'خلاصهٔ داستان', morePlot: 'ادامهٔ توضیحات', people: 'بازیگران و عوامل', cast: 'بازیگران', director: 'کارگردان', awards: 'جوایز',
+    synopsis: 'خلاصهٔ داستان', morePlot: 'ادامهٔ توضیحات', people: 'بازیگران و عوامل', cast: 'بازیگران', director: 'کارگردان', awards: 'جوایز', topRank: 'رتبه {n} از 250 فیلم برتر تاریخ',
     awardNomination: 'نامزدی', totalWins: 'مجموع بردها', totalNominations: 'مجموع نامزدی‌ها', otherWins: 'سایر بردها', otherNominations: 'سایر نامزدی‌ها',
     availableSeasons: 'فصل موجود', availableEpisodes: 'قسمت موجود', totalSeasons: 'فصل در مجموع', knownEpisodes: 'قسمت',
     typicalRuntime: 'مدت معمول هر قسمت', average: 'میانگین IMDb', episodeTimes: 'مدت قسمت‌ها',
@@ -108,6 +108,8 @@ input, textarea, select { width: 100%; font: inherit; padding: 0.65rem 0.8rem; m
 .film .rating { background: #17283bf2; color: #ffe2a5; font: 700 .86rem/1.5 "Vazirmatn",sans-serif; padding: .12rem .46rem; border-radius: .3rem; }
 .film .chips { position: absolute; bottom: .45rem; inset-inline-end: .45rem; display: flex; flex-direction: column; align-items: flex-end; gap: .25rem; max-width: calc(100% - .9rem); }
 .film .rating { white-space: nowrap; }
+.film .rating.rank { background: #ffe2a5; color: #17283b; }
+.top-rank { font-weight: 700; margin: 0 0 .5rem; }
 span.card-poster { display: grid; place-items: center; padding: 1rem; border-block: .45rem double var(--line); font-weight: 700; }
 .film img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .film .body { padding: .65rem; display: flex; flex-direction: column; gap: .25rem; flex: 1; }
@@ -503,7 +505,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
       pick.id = 'pick-' + f.k;
       var card = el('div', { 'class': 'film' + (on ? ' on' : '') }, [
         detailLink(f, { class: 'img', 'aria-label': title, tabindex: '-1' }, [poster(f, 'card-poster', true),
-          f.r || f.b.length ? el('span', { class: 'chips' }, f.b.map(function (b) { return el('span', { class: 'rating', dir: 'auto' }, [T.badge[b] || b]); })
+          f.r || f.b.length || f.tp ? el('span', { class: 'chips' }, (f.tp ? [el('span', { class: 'rating rank', dir: 'ltr' }, ['#' + f.tp])] : []).concat(f.b.map(function (b) { return el('span', { class: 'rating', dir: 'auto' }, [T.badge[b] || b]); }))
             .concat(f.r ? [el('span', { class: 'rating', dir: 'ltr' }, ['★ ' + f.r])] : [])) : '']),
         el('div', { class: 'body' }, [detailLink(f, { class: 'title-link', id: 'title-' + f.k }, [
           el('b', { dir: 'auto' }, [title]),
