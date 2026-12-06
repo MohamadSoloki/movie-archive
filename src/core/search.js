@@ -13,6 +13,8 @@ const byNumberDesc = (get) => (a, b) => {
   return y - x;
 };
 // quality filter flags; a chosen set must ALL hold
+// a genre chip of its own in the filter sheet: the films of the IMDb Top 250 (core/top250.js), listed from rank 1 down
+const TOP_GENRE = 'top250';
 const QUALITY = {
   dub: (q) => q.dub, sub: (q) => q.sub, hardsub: (q) => q.hardsub,
   hd: (q) => q.res === '1080p' || q.res === '4K', '4k': (q) => q.res === '4K',
@@ -70,7 +72,8 @@ function createSearch(db) {
       else if (tab !== 'all') list = list.filter((e) => e.kind === tab && !e.section);
 
       const wanted = genres.map((g) => g.toLowerCase());
-      const hasGenres = (e) => wanted.every((g) => e.genreList.some((x) => x.toLowerCase() === g));
+      const wantTop = wanted.includes(TOP_GENRE);
+      const hasGenres = (e) => (!wantTop || e.top250 != null) && wanted.every((g) => g === TOP_GENRE || e.genreList.some((x) => x.toLowerCase() === g));
       const wantedTags = tags.map((g) => g.toLowerCase());
       const hasTags = (e) => wantedTags.every((g) => e.userTags.some((x) => x.toLowerCase() === g));
       const wantedCountries = countries.map((g) => g.toLowerCase());
@@ -98,14 +101,17 @@ function createSearch(db) {
         }
         return [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
       };
-      const genreCounts = countOf((e) => e.genreList, (e) => hasAttention(e) && hasTags(e) && hasCountries(e) && hasQuality(e));
+      const keepForGenres = (e) => hasAttention(e) && hasTags(e) && hasCountries(e) && hasQuality(e);
+      const genreCounts = countOf((e) => e.genreList, keepForGenres);
+      const topCount = list.filter((e) => keepForGenres(e) && e.top250 != null).length;
+      if (topCount) genreCounts.unshift({ name: 'Top250', count: topCount });
       const tagCounts = countOf((e) => e.userTags, (e) => hasAttention(e) && hasGenres(e) && hasCountries(e) && hasQuality(e));
       const countryCounts = countOf((e) => e.countryList, (e) => hasAttention(e) && hasGenres(e) && hasTags(e) && hasQuality(e));
 
       list = list.filter((e) => hasGenres(e) && hasTags(e) && hasCountries(e) && hasAttention(e) && hasQuality(e));
       // the second comparison keeps equal entries in alphabetical order
       const cmp = SORTS[sort] || byName;
-      list.sort((a, b) => cmp(a, b) || byName(a, b));
+      list.sort(wantTop ? (a, b) => a.top250 - b.top250 : (a, b) => cmp(a, b) || byName(a, b)); // the Top 250 genre lists by rank, whatever the sort is
       return { entries: list, genres: genreCounts, tagCounts, countryCounts, attentionCounts, qualityCounts };
     },
     // every manual tag with the number of entries that carry it, for suggestions

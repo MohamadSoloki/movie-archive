@@ -582,6 +582,16 @@ function createApi({
     }
     return refs;
   }
+  // the automatic collection of the IMDb Top 250 (owner request 2026-12-06): rewritten from the ranking on every update; films are stored by
+  // imdb id, so the ones that are in the archive show up in rank order by themselves and the others are counted as missing
+  const TOP250_LIST = 'IMDb Top 250';
+  function syncTop250Playlist() {
+    const refs = db.prepare('SELECT imdb_id FROM top250 ORDER BY rank').all().map((r) => r.imdb_id);
+    if (!refs.length) return;
+    const found = playlists.list(db).find((p) => p.name === TOP250_LIST);
+    const id = found ? found.id : playlists.create(db, { name: TOP250_LIST, note: 'خودکار: با هر به‌روزرسانی رتبه‌ها دوباره ساخته می‌شود.' }, now()).id;
+    if (id != null) playlists.setRefs(db, id, refs);
+  }
   function playlistView(id) {
     const refs = playlists.refsOf(db, id);
     const byRef = new Map();
@@ -971,6 +981,7 @@ function createApi({
       top250Busy = true;
       try {
         saveTop250(db, await buildTop250({ fetch, onProgress }), now());
+        syncTop250Playlist();
         search.invalidate();
         return { ok: true, ...top250Info(db) };
       } catch (e) { return { ok: false, error: e.kind || 'network', detail: e.message }; } finally { top250Busy = false; }
