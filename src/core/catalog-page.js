@@ -252,8 +252,10 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
 .wide { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 1.2rem 0; display: grid; gap: 0.6rem; justify-items: center; }
 .skip-link { position: fixed; z-index: 4; inset: .5rem .5rem auto auto; transform: translateY(-150%); background: var(--card); color: var(--accent); padding: .5rem 1rem; border-radius: .5rem; }
 .skip-link:focus { transform: none; }
-.undo-clear { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.undo-clear { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
 .undo-clear p { margin: 0; }
+.undo-progress { display: block; grid-column: 1 / -1; height: 2px; overflow: hidden; border-radius: 999px; background: var(--line); }
+.undo-progress span { display: block; height: 100%; background: var(--accent); transform-origin: right center; }
 </style>
 </head>
 <body>
@@ -301,6 +303,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     <div id="undoClearRow" class="undo-clear" hidden>
       <p id="undoClearMessage" role="status"></p>
       <button id="undoClear" type="button" class="chip">${x.undo}</button>
+      <span id="undoProgress" class="undo-progress" aria-hidden="true" hidden><span></span></span>
     </div>
     <ul id="mine"></ul>
     <div class="sum" id="sum"></div>
@@ -920,10 +923,15 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     loadShopInfo();
   };
   $('close').onclick = function () { $('dlg').close(); };
-  var clearedSelection = null;
+  var clearedSelection = null, undoTimer, undoAnimation;
+  var titleUndoDuration = 5000;
   function dismissUndo() {
+    clearTimeout(undoTimer);
+    undoAnimation?.cancel();
+    undoAnimation = null;
     clearedSelection = null;
     $('undoClearRow').hidden = true;
+    $('undoProgress').hidden = true;
   }
   $('dlg').addEventListener('close', function () {
     $('shopCode').value = '';
@@ -932,6 +940,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     if (activeDetail) renderTitle(activeDetail);
   });
   function removeFromList(key) {
+    dismissUndo();
     clearedSelection = { chosen: chosen, sel: sel, key: key };
     chosen = key ? { ...chosen } : {};
     sel = key ? { ...sel } : {};
@@ -940,6 +949,21 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     $('undoClearRow').hidden = false;
     $('undoClearMessage').textContent = key ? T.removedTitle : T.clearedList;
     $('undoClear').focus();
+    if (key) {
+      var progress = $('undoProgress');
+      progress.hidden = false;
+      if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        undoAnimation = progress.firstElementChild.animate(
+          [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }],
+          { duration: titleUndoDuration, fill: 'forwards' }
+        );
+      }
+      undoTimer = setTimeout(function () {
+        var restoreFocus = document.activeElement === $('undoClear');
+        dismissUndo();
+        if (restoreFocus && $('dlg').open) ($('mine').querySelector('button') || $('close')).focus();
+      }, titleUndoDuration);
+    }
   }
   $('clearAll').onclick = function () { removeFromList(); };
   $('undoClear').onclick = function () {
