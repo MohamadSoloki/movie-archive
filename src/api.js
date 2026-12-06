@@ -15,7 +15,7 @@ const { focusFolderWindow } = require('./core/explorer.js');
 const { buildTop250, saveTop250, top250Info } = require('./core/top250.js');
 const fs = require('node:fs');
 const fix = require('./core/fix.js');
-const { createTranslator, translateCached, pretranslate } = require('./core/translate.js');
+const { createTranslator, translateCached, readTranslation, pretranslate } = require('./core/translate.js');
 const { forgetSeasons, getCache, putCache, cached } = require('./core/cache.js');
 const { createSearch } = require('./core/search.js');
 const { lightOf, badgesOf } = require('./core/library.js');
@@ -1631,6 +1631,12 @@ function createApi({
     },
     async stopPretranslate() {
       translating?.abort();
+    },
+    // Hover preview of a card: the plot as it is stored (no network; a translation only if one is already stored). `null` = nothing to show.
+    async getPlotPreview(key) {
+      const e = typeof key === 'string' ? search.find(key) : null;
+      if (!e || !e.plot) return null;
+      return { plot: e.plot, plotFa: e.plotFa || null, translated: e.plotFa ? null : readTranslation(db, e.plot) };
     },
     async translate(text) {
       try {

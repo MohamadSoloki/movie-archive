@@ -977,6 +977,50 @@
     renderEmpty();
   }
 
+  // ---- hover on a card: its plot in a small bubble (stored text only, no network; opens after a short pause, mouse only) ----
+  const plotTip = h('div', { class: 'plot-tip', role: 'tooltip', hidden: true });
+  document.body.append(plotTip);
+  const tipCache = new Map(); // key + language → text or null
+  let tipTimer = null;
+  let tipKey = null;
+  const hideTip = () => { clearTimeout(tipTimer); tipTimer = null; tipKey = null; plotTip.hidden = true; };
+  async function tipText(key) {
+    const id = `${state.lang}|${key}`;
+    if (!tipCache.has(id)) {
+      const r = await api.getPlotPreview(key);
+      tipCache.set(id, r ? (state.lang === 'fa' ? r.plotFa || r.translated || r.plot : r.plot) : null);
+    }
+    return tipCache.get(id);
+  }
+  async function showTip(card) {
+    const key = card.dataset.key;
+    tipKey = key;
+    const text = await tipText(key);
+    if (tipKey !== key || !text || !card.isConnected) return;
+    plotTip.textContent = text;
+    plotTip.hidden = false;
+    const r = card.getBoundingClientRect();
+    const w = plotTip.offsetWidth;
+    const hgt = plotTip.offsetHeight;
+    // beside the card (the side with more room), kept inside the window
+    const left = r.right + 8 + w <= window.innerWidth ? r.right + 8 : Math.max(8, r.left - 8 - w);
+    plotTip.style.setProperty('left', `${left}px`);
+    plotTip.style.setProperty('top', `${Math.max(8, Math.min(r.top, window.innerHeight - hgt - 8))}px`);
+  }
+  if (window.matchMedia('(hover: hover)').matches) {
+    $('grid').addEventListener('mouseover', (ev) => {
+      const card = ev.target.closest?.('.card[data-key]');
+      if (!card || card === ev.relatedTarget?.closest?.('.card[data-key]') || state.selecting) return;
+      hideTip();
+      tipTimer = setTimeout(() => showTip(card), 450);
+    });
+    $('grid').addEventListener('mouseout', (ev) => {
+      const card = ev.target.closest?.('.card[data-key]');
+      if (card && !card.contains(ev.relatedTarget)) hideTip();
+    });
+    for (const type of ['scroll', 'click', 'contextmenu', 'keydown', 'blur']) window.addEventListener(type, hideTip, true);
+  }
+
   function resetView() {
     state.tab = 'all'; state.genres = []; state.tags = []; state.countries = []; state.attention = []; state.query = ''; $('q').value = '';
     for (const x of document.querySelectorAll('#tabs button')) x.setAttribute('aria-selected', String(x.dataset.tab === 'all'));
@@ -1001,6 +1045,7 @@
   let groupsLoaded = false; // the pending folders are read at start and after every change (not on each keystroke)
   async function refresh(forceDetail = false) {
     const r = await api.getEntries({ query: state.query, tab: state.tab, genres: state.genres, tags: state.tags, countries: state.countries, attention: state.attention, sort: state.sort, light: true });
+    tipCache.clear(); // plots may have changed (typed text, new translation)
     state.entries = r.entries;
     state.genreCounts = r.genres;
     state.tagCounts = r.tagCounts;
