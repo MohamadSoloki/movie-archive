@@ -215,7 +215,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
 .season-picker-header { display: flex; align-items: start; justify-content: space-between; gap: .65rem; }
 #seasonPicker h2 { margin: 0; font-size: 1.15rem; }
 #seasonPickerName { color: var(--muted); overflow-wrap: anywhere; }
-#closeSeasonPicker { min-width: 44px; padding: 0; font-size: 1.35rem; }
+#closeSeasonPicker, #close { min-width: 44px; padding: 0; font-size: 1.35rem; }
 #seasonPickerScroll { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 1rem .65rem; }
 #pickWholeSeries { background: var(--wash); color: var(--ink); border: 1px solid var(--line); }
 #pickWholeSeries[aria-pressed="true"] { border-color: var(--accent); }
@@ -233,6 +233,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
 #seasonPicker .episode-field { display: grid; gap: .2rem; font-size: .9rem; }
 #seasonPickerBody { margin-block-start: .65rem; }
 #dlg h2 { margin: 0; font-size: 1.35rem; }
+.list-header { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
 #dlg label { display: grid; gap: .25rem; color: var(--muted); font-size: .9rem; }
 #dlg label :is(input,textarea) { font-size: 1rem; }
 #dlg .sum:not(:empty) { padding: .65rem .8rem; background: var(--wash); border-radius: .5rem; }
@@ -287,7 +288,10 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
 </dialog>
 <dialog id="dlg" aria-labelledby="listHeading">
   <form id="form" method="dialog">
-    <h2 id="listHeading">${x.mine}</h2>
+    <header class="list-header">
+      <h2 id="listHeading">${x.mine}</h2>
+      <button id="close" type="button" class="chip" aria-label="${x.close}">×</button>
+    </header>
     <div id="undoClearRow" class="undo-clear" hidden>
       <p id="undoClearMessage" role="status"></p>
       <button id="undoClear" type="button" class="chip">${x.undo}</button>
@@ -304,7 +308,6 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     <p class="msg" id="msg" role="status"></p>
     <button type="submit" id="submit" class="big">${x.submit}</button>
     <button type="button" id="clearAll" class="big quiet">${x.clearAll}</button>
-    <button type="button" id="close" class="big quiet">${x.close}</button>
   </form>
 </dialog>
 <dialog id="seasonPicker" aria-labelledby="seasonPickerTitle">
