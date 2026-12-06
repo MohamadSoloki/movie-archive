@@ -715,8 +715,20 @@ body.selecting main { padding-block-end: 6rem; }
 .delivery-actions .help:empty { display: none; }
 #tabs { max-width: 100%; overflow-x: auto; }
 
-.plot-tip { position: fixed; z-index: 40; width: min(22rem, 90vw); padding: 0.7rem 0.85rem; background: var(--raised); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); font-size: 0.88rem; line-height: 1.6; pointer-events: none; display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; overflow: hidden; unicode-bidi: plaintext; }
-.plot-tip[hidden] { display: none; }
+/* hover plot: fades in over the poster; the chips and marks stay above it */
+.plot-over {
+  position: absolute; inset: 0; z-index: 1; display: flex; align-items: flex-end; padding: 0.7rem 0.75rem; pointer-events: none;
+  background: linear-gradient(to top, rgba(8, 10, 18, 0.95) 0%, rgba(8, 10, 18, 0.88) 55%, rgba(8, 10, 18, 0.45) 100%);
+  opacity: 0; transition: opacity 0.32s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.plot-over.show { opacity: 1; }
+.plot-text {
+  display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; overflow: hidden; color: #fff; font-size: 0.78rem; line-height: 1.55; text-align: start;
+  transform: translateY(8px); transition: transform 0.38s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.plot-over.show .plot-text { transform: none; }
+.frame > .chips, .rank-chip, .cart-mark, .pick-mark, .stack { z-index: 2; }
+@media (prefers-reduced-motion: reduce) { .plot-over, .plot-text { transition: none; } }
 .ctx-menu { position: fixed; z-index: 50; min-width: 13rem; padding: 0.3rem; display: grid; gap: 0.1rem; background: var(--raised); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); }
 .ctx-menu button { display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: 2.3rem; padding: 0 0.7rem; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
 .ctx-menu button:hover:not(:disabled), .ctx-menu button:focus-visible { background: var(--accent-soft); color: var(--accent); outline: none; }

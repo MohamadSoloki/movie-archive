@@ -977,13 +977,15 @@
     renderEmpty();
   }
 
-  // ---- hover on a card: its plot in a small bubble (stored text only, no network; opens after a short pause, mouse only) ----
-  const plotTip = h('div', { class: 'plot-tip', role: 'tooltip', hidden: true });
-  document.body.append(plotTip);
+  // ---- hover on a card: its plot fades in over the poster (stored text only, no network; opens after a short pause, mouse only) ----
   const tipCache = new Map(); // key + language → text or null
   let tipTimer = null;
-  let tipKey = null;
-  const hideTip = () => { clearTimeout(tipTimer); tipTimer = null; tipKey = null; plotTip.hidden = true; };
+  let tipCard = null; // the card whose plot is on screen (or on its way)
+  const hideTip = () => {
+    clearTimeout(tipTimer); tipTimer = null;
+    tipCard?.querySelector('.plot-over')?.classList.remove('show'); // fades out; the element stays for the next hover
+    tipCard = null;
+  };
   async function tipText(key) {
     const id = `${state.lang}|${key}`;
     if (!tipCache.has(id)) {
@@ -993,30 +995,27 @@
     return tipCache.get(id);
   }
   async function showTip(card) {
-    const key = card.dataset.key;
-    tipKey = key;
-    const text = await tipText(key);
-    if (tipKey !== key || !text || !card.isConnected) return;
-    plotTip.textContent = text;
-    plotTip.hidden = false;
-    const r = card.getBoundingClientRect();
-    const w = plotTip.offsetWidth;
-    const hgt = plotTip.offsetHeight;
-    // beside the card (the side with more room), kept inside the window
-    const left = r.right + 8 + w <= window.innerWidth ? r.right + 8 : Math.max(8, r.left - 8 - w);
-    plotTip.style.setProperty('left', `${left}px`);
-    plotTip.style.setProperty('top', `${Math.max(8, Math.min(r.top, window.innerHeight - hgt - 8))}px`);
+    const text = await tipText(card.dataset.key);
+    if (tipCard !== card || !text || !card.isConnected) return;
+    let over = card.querySelector('.plot-over');
+    if (!over) {
+      over = h('span', { class: 'plot-over', 'aria-hidden': 'true' }, h('span', { class: 'plot-text', dir: 'auto' }, text));
+      card.querySelector('.frame')?.append(over);
+      over.getBoundingClientRect(); // lay it out hidden first, so the very first hover fades in too
+    } else over.firstChild.textContent = text;
+    over.classList.add('show');
   }
   if (window.matchMedia('(hover: hover)').matches) {
     $('grid').addEventListener('mouseover', (ev) => {
       const card = ev.target.closest?.('.card[data-key]');
-      if (!card || card === ev.relatedTarget?.closest?.('.card[data-key]') || state.selecting) return;
+      if (!card || card === tipCard || state.selecting) return;
       hideTip();
-      tipTimer = setTimeout(() => showTip(card), 450);
+      tipCard = card;
+      tipTimer = setTimeout(() => showTip(card), 350);
     });
     $('grid').addEventListener('mouseout', (ev) => {
       const card = ev.target.closest?.('.card[data-key]');
-      if (card && !card.contains(ev.relatedTarget)) hideTip();
+      if (card && card === tipCard && !card.contains(ev.relatedTarget)) hideTip();
     });
     for (const type of ['scroll', 'click', 'contextmenu', 'keydown', 'blur']) window.addEventListener(type, hideTip, true);
   }
