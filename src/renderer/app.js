@@ -2005,7 +2005,7 @@
             if (!result.ok) setStatus(errText(result.error));
           },
         }, icon('folder'), t('open_folder'))),
-        e.manual ? h('div', { class: 'hero-actions' },
+        e.manual ? h('div', { class: 'hero-actions hero-actions-edit' },
           h('button', { type: 'button', class: 'btn', onclick: () => openManual(e) }, icon('tag'), t('manual_edit')),
           // an entry typed by hand can still be filled from a link: the same Online Info Fix as every other title
           h('button', {
