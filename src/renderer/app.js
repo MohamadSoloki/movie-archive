@@ -2605,9 +2605,8 @@
     const box = h('section', { class: 'airing' });
     api.getAiring(e.key).then((a) => {
       if (state.selected !== e.key) return;
-      if (!a.canAir && !a.reminder) {
-        if (a.ended) box.append(h('h3', {}, t('airing_title')), h('p', { class: 'help' }, t('airing_ended')));
-        else box.remove();
+      if (a.ended || (!a.canAir && !a.reminder)) {
+        box.remove();
         return;
       }
       box.append(h('h3', {}, t('airing_title')));
