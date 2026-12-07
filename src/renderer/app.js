@@ -1586,12 +1586,11 @@
     await updateCopyPlan();
   }
 
-  // after a good copy: print the invoice, and take the flash drive out safely
+  // after a good copy: take the flash drive out safely (the receipt is only a shop record, printed from Reports → delivery history)
   function afterCopy(r) {
     const dest = state.copyDest;
     const drive = state.removable.find((d) => dest.toLowerCase().startsWith(d.root.toLowerCase()));
     const buttons = [];
-    if (r.orderId) buttons.push(h('button', { type: 'button', class: 'btn', onclick: () => showInvoice(r.orderId) }, t('invoice_print')));
     if (drive) {
       buttons.push(h('button', { type: 'button', class: 'btn', onclick: async (ev) => {
         ev.currentTarget.disabled = true;
