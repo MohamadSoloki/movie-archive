@@ -719,12 +719,12 @@ body.selecting main { padding-block-end: 6rem; }
 .plot-over {
   position: absolute; inset: 0; z-index: 1; display: flex; align-items: flex-end; padding: 0.7rem 0.75rem; pointer-events: none;
   background: linear-gradient(to top, rgba(8, 10, 18, 0.95) 0%, rgba(8, 10, 18, 0.88) 55%, rgba(8, 10, 18, 0.45) 100%);
-  opacity: 0; transition: opacity 0.32s cubic-bezier(0.22, 0.61, 0.36, 1);
+  opacity: 0; transition: opacity 0.2s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .plot-over.show { opacity: 1; }
 .plot-text {
   display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; overflow: hidden; color: #fff; font-size: 0.78rem; line-height: 1.55; text-align: start;
-  transform: translateY(8px); transition: transform 0.38s cubic-bezier(0.22, 0.61, 0.36, 1);
+  transform: translateY(8px); transition: transform 0.24s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .plot-over.show .plot-text { transform: none; }
 .frame > .chips, .rank-chip, .cart-mark, .pick-mark, .stack { z-index: 2; }

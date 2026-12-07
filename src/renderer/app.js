@@ -961,7 +961,7 @@
     renderEmpty();
   }
 
-  // ---- hover on a card: its plot fades in over the poster (stored text only, no network; opens after a short pause, mouse only) ----
+  // ---- hover on a card: its plot fades in over the poster (stored text only, no network; opens after a very short pause, mouse only) ----
   const tipCache = new Map(); // key + language → text or null
   let tipTimer = null;
   let tipCard = null; // the card whose plot is on screen (or on its way)
@@ -995,7 +995,8 @@
       if (!card || card === tipCard || state.selecting) return;
       hideTip();
       tipCard = card;
-      tipTimer = setTimeout(() => showTip(card), 350);
+      tipText(card.dataset.key); // start reading the plot at once, so only the short pause is left to wait
+      tipTimer = setTimeout(() => showTip(card), 120);
     });
     $('grid').addEventListener('mouseout', (ev) => {
       const card = ev.target.closest?.('.card[data-key]');
