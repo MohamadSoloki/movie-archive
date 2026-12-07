@@ -3114,7 +3114,6 @@
     $('set-patterns').value = s.patterns.join('\n');
     $('set-email').value = s.translateEmail || '';
     $('set-auto-translate').checked = s.autoTranslate !== false;
-    $('set-shop').value = s.shopName || '';
     $('set-folder-name').value = s.copyFolderName || '';
     $('set-price-episode').value = s.priceEpisode || '';
     $('set-price-movie').value = s.priceMovie || '';
@@ -3150,7 +3149,6 @@
       patterns: lines('set-patterns'),
       translateEmail: $('set-email').value.trim(),
       autoTranslate: $('set-auto-translate').checked,
-      shopName: $('set-shop').value,
       copyFolderName: $('set-folder-name').value,
       priceEpisode: $('set-price-episode').value,
       priceMovie: $('set-price-movie').value,
