@@ -39,6 +39,7 @@
     <button id="copy-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg><span class="nav-label" data-i18n="copy_list"></span><span id="copy-badge" class="badge" hidden></span></button>
     <button id="rep-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nav-label" data-i18n="rep_btn"></span></button>
     <span class="side-gap" aria-hidden="true"></span>
+    <button id="catalog-btn" type="button" class="nav-btn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg><span class="nav-label" data-i18n="catalog_btn"></span><span id="catalog-dot" class="dot" hidden></span></button>
     <div id="code-box" class="code-box" role="group" aria-labelledby="code-label">
       <div class="code-head">
         <span id="code-label" class="nav-label code-label"></span>
@@ -443,6 +444,38 @@
     <div id="rep-body" class="sheet-body"></div>
   </dialog>
 
+  <dialog id="catalog-dlg" class="sheet catalog-dlg" aria-labelledby="catalog-dlg-title">
+    <div class="sheet-form">
+      <header class="sheet-head">
+        <h2 id="catalog-dlg-title" data-i18n="phone_title"></h2>
+        <button id="catalog-dlg-x" type="button" class="icon-btn" data-i18n-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <div class="cat-switches">
+          <label class="cat-switch"><input id="phone-toggle" type="checkbox" role="switch"><span class="dot" id="phone-dot"></span><span class="cat-name" data-i18n="catalog_local"></span><span id="phone-state" class="cat-state"></span></label>
+          <label class="cat-switch"><input id="internet-toggle" type="checkbox" role="switch"><span class="dot" id="internet-dot"></span><span class="cat-name" data-i18n="catalog_internet"></span><span id="internet-state" class="cat-state"></span></label>
+        </div>
+        <div id="cat-pick" class="cat-pick" role="radiogroup" aria-label="QR" hidden>
+          <label><input type="radio" name="cat-which" value="local" checked><span data-i18n="catalog_pick_local"></span></label>
+          <label><input type="radio" name="cat-which" value="internet"><span data-i18n="catalog_pick_internet"></span></label>
+        </div>
+        <div id="phone-box" class="cat-qr" hidden>
+          <img id="cat-qr" alt="" width="220" height="220">
+          <div class="cat-link">
+            <a id="cat-url" class="phone-link" dir="ltr"></a>
+            <button id="cat-copy" type="button" class="icon-btn" data-i18n-label="catalog_copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg></button>
+          </div>
+          <p id="cat-code" class="cat-code" hidden><span data-i18n="catalog_code_current"></span> <output id="cat-code-n" dir="ltr"></output></p>
+        </div>
+        <p id="phone-note" class="help" role="status" hidden></p>
+        <p id="internet-note" class="help" role="status" hidden></p>
+      </div>
+      <footer class="sheet-foot">
+        <button id="catalog-dlg-close" type="button" class="btn" data-i18n="close"></button>
+      </footer>
+    </div>
+  </dialog>
+
   <dialog id="code-dlg" class="sheet code-dlg" aria-labelledby="code-dlg-title">
     <form id="code-form" class="sheet-form">
       <header class="sheet-head">
@@ -532,13 +565,6 @@
         <p class="help" data-i18n="backup_hint"></p>
         <p id="backup-note" class="help" role="status" hidden></p>
         <h3 class="set-h" data-i18n="phone_title"></h3>
-        <div class="row"><button id="phone-toggle" type="button" class="btn"></button></div>
-        <p class="help" data-i18n="phone_hint"></p>
-        <div id="phone-box" class="phone-box" hidden>
-          <img id="phone-qr" alt="" width="160" height="160">
-          <a id="phone-url" class="phone-link" dir="ltr"></a>
-        </div>
-        <p id="phone-note" class="help" role="status" hidden></p>
         <details id="phone-help" class="phone-help" hidden>
           <summary data-i18n="phone_help_title"></summary>
           <ul class="help">
@@ -557,15 +583,6 @@
           <div class="row"><button id="render-save" type="button" class="btn" data-i18n="render_save_connect"></button></div>
           <p id="render-note" class="help" role="status" hidden></p>
         </fieldset>
-        <div id="internet-box" hidden>
-          <div class="row"><button id="internet-toggle" type="button" class="btn"></button></div>
-          <p class="help" data-i18n="internet_hint"></p>
-          <div id="internet-qr-box" class="phone-box" hidden>
-            <img id="internet-qr" alt="" width="160" height="160">
-            <a id="internet-url" class="phone-link" dir="ltr"></a>
-          </div>
-          <p id="internet-note" class="help" role="status" hidden></p>
-        </div>
       </div>
       <footer class="sheet-foot">
         <button id="settings-cancel" type="button" class="btn" data-i18n="close"></button>

@@ -2946,68 +2946,89 @@
   api.getVersion().then((v) => { if (v) $('app-version').textContent = `v${v}`; });
   $('translate-now').addEventListener('click', () => backgroundTranslate(true));
 
-  // phone catalog: starts and stops at once (it is not part of the Save button); shows the address and a QR code to scan
-  let phoneUrlShown = null;
-  async function paintPhone(note = '') {
-    const info = await api.getCatalogInfo();
-    phoneUrlShown = info.url ?? null;
+  // phone catalog dialog (side button «کاتالوگ»): on/off for the local and the internet (Render) catalog, one big QR with a local/internet
+  // choice, the link (click = open the page, icon = copy) and the current customer code. Settings keeps only the Render token and the help.
+  let catWhich = 'local';
+  let catShown = '';
+  const NET_TEXT = { on: 'catalog_on', starting: 'catalog_starting', error: 'catalog_error', off: 'catalog_off' };
+  const NET_DOT = { on: 'green', starting: 'yellow', error: 'red', off: '' };
+  function setDot(el, color) { el.className = `dot${color ? ` ${color}` : ' off'}`; }
+  let catNote = ''; // a start error stays on screen through the 4 s repaint until the next switch or the dialog opens again
+  async function paintCatalog(note = '') {
+    if (note) catNote = note;
+    note = catNote;
+    const [info, code] = await Promise.all([api.getCatalogInfo(), api.getCatalogCode()]);
     if (!note && info.offline) note = t('phone_no_network');
-    $('phone-toggle').textContent = t(info.running ? 'phone_stop' : 'phone_start');
-    $('phone-box').hidden = !info.running;
-    const link = $('phone-url');
-    link.textContent = info.url ?? '';
-    if (info.running) {
-      $('phone-qr').src = info.qr;
-      link.href = info.url;
-    } else {
-      link.removeAttribute('href');
+    const net = info.running ? (info.internet ?? { state: 'off' }) : { state: 'off' };
+    $('phone-toggle').checked = info.running;
+    setDot($('phone-dot'), info.running ? 'green' : '');
+    $('phone-state').textContent = t(info.running ? 'catalog_on' : 'catalog_off');
+    $('internet-toggle').checked = net.state === 'on' || net.state === 'starting';
+    $('internet-toggle').disabled = !info.running || net.state === 'starting';
+    setDot($('internet-dot'), NET_DOT[net.state]);
+    $('internet-state').textContent = t(NET_TEXT[net.state] ?? 'catalog_off');
+    // the side button shows the state at a glance: green = on, yellow = Render starting, red = Render failed
+    const dot = $('catalog-dot');
+    dot.hidden = !info.running;
+    dot.className = `dot ${net.state === 'error' ? 'red' : net.state === 'starting' ? 'yellow' : 'green'}`;
+    const both = info.running && net.state === 'on';
+    $('cat-pick').hidden = !both;
+    if (!both) catWhich = 'local';
+    for (const r of document.querySelectorAll('input[name="cat-which"]')) r.checked = r.value === catWhich;
+    const internet = both && catWhich === 'internet';
+    const url = internet ? net.url : info.url;
+    $('phone-box').hidden = !info.running || !url;
+    if (url) {
+      const qr = internet ? net.qr : info.qr;
+      if (catShown !== qr) { $('cat-qr').src = qr; catShown = qr; }
+      $('cat-url').textContent = url;
+      $('cat-url').href = url;
     }
+    $('cat-code').hidden = !code.enabled;
+    $('cat-code-n').textContent = code.enabled ? String(code.code) : '';
     $('phone-note').hidden = !note;
     $('phone-note').textContent = note;
+    $('internet-note').hidden = !(net.state === 'error' || net.state === 'starting');
+    $('internet-note').textContent = net.state === 'error' ? t(`internet_err_${net.error}`) : t('internet_starting');
+    // Settings: troubleshooting help follows the local catalog
     $('phone-help').hidden = !info.running;
     const alts = info.urls ?? [];
     $('phone-alt-h').hidden = !alts.length;
     $('phone-alt').replaceChildren(...alts.map((u) => h('li', {}, u)));
-    // reachable from the customer's own internet: only offered while the catalog is on
-    $('internet-box').hidden = !info.running;
-    if (!info.running) return;
-    const net = info.internet;
-    $('internet-toggle').textContent = t(net.state === 'on' ? 'internet_stop' : 'internet_start');
-    $('internet-toggle').disabled = net.state === 'starting';
-    $('internet-qr-box').hidden = net.state !== 'on';
-    const internetLink = $('internet-url');
-    internetLink.textContent = net.url ?? '';
-    if (net.state === 'on' && net.url) {
-      $('internet-qr').src = net.qr;
-      internetLink.href = net.url;
-    } else {
-      internetLink.removeAttribute('href');
-    }
-    $('internet-note').hidden = !(net.state === 'error' || net.state === 'starting');
-    $('internet-note').textContent = net.state === 'error' ? t(`internet_err_${net.error}`) : t('internet_starting');
   }
   async function openCatalogLink(event) {
     event.preventDefault();
-    const internet = event.currentTarget.id === 'internet-url';
     try {
-      if ((await api.openCatalogPage(internet ? 'internet' : 'local')).ok) return;
+      if ((await api.openCatalogPage(catWhich)).ok) return;
     } catch {
-      // Report IPC or browser-launch errors in the catalog settings.
+      // Report IPC or browser-launch errors in the dialog.
     }
-    const note = $(internet ? 'internet-note' : 'phone-note');
+    const note = $('phone-note');
     note.textContent = t('phone_open_error');
     note.hidden = false;
   }
-  // the computer may join another network while the dialog is open: the address and the QR follow it
-  setInterval(async () => {
-    if (!$('settings-dlg').open || $('phone-box').hidden) return;
-    const info = await api.getCatalogInfo();
-    if ((info.url ?? null) !== phoneUrlShown) paintPhone();
-  }, 4000);
-  for (const id of ['phone-url', 'internet-url']) {
-    $(id).addEventListener('click', openCatalogLink);
-    $(id).addEventListener('auxclick', (event) => { if (event.button === 1) openCatalogLink(event); });
+  $('cat-url').addEventListener('click', openCatalogLink);
+  $('cat-url').addEventListener('auxclick', (event) => { if (event.button === 1) openCatalogLink(event); });
+  $('cat-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('cat-url').textContent);
+      setStatus(t('catalog_copied'));
+    } catch {
+      setStatus(t('phone_open_error'));
+    }
+  });
+  for (const r of document.querySelectorAll('input[name="cat-which"]')) {
+    r.addEventListener('change', () => { catWhich = r.value; paintCatalog(); });
   }
+  $('catalog-btn').addEventListener('click', () => { catNote = ''; paintCatalog(); $('catalog-dlg').showModal(); });
+  $('catalog-dlg-x').addEventListener('click', () => $('catalog-dlg').close());
+  $('catalog-dlg-close').addEventListener('click', () => $('catalog-dlg').close());
+  // the computer may join another network and the customer code changes by itself: repaint while the dialog (or Settings) is open
+  setInterval(() => {
+    if ($('catalog-dlg').open || $('settings-dlg').open) paintCatalog();
+  }, 4000);
+  setTimeout(() => paintCatalog(), 3000); // the side dot, after the catalog has had time to start at launch
+  setInterval(() => { if (!$('catalog-dlg').open && !$('settings-dlg').open) paintCatalog(); }, 60_000);
 
   function showRenderNote(message, error = false) {
     const note = $('render-note');
@@ -3045,24 +3066,28 @@
       showRenderNote(t('internet_err_render_save'));
     } finally {
       for (const control of controls) control.disabled = false;
-      await paintPhone();
+      await paintCatalog();
     }
   });
 
-  $('internet-toggle').addEventListener('click', async () => {
-    const info = await api.getCatalogInfo();
-    if (info.internet?.state === 'on') { await api.stopInternet(); await paintPhone(); return; }
+  $('internet-toggle').addEventListener('change', async (ev) => {
+    catNote = '';
     $('internet-toggle').disabled = true;
-    $('internet-note').hidden = false;
-    $('internet-note').textContent = t('internet_starting');
-    await api.startInternet(); // the result, good or bad, is read back from the catalog info
-    await paintPhone();
+    if (ev.target.checked) {
+      $('internet-note').hidden = false;
+      $('internet-note').textContent = t('internet_starting');
+      await api.startInternet(); // the result, good or bad, is read back from the catalog info
+    } else {
+      await api.stopInternet();
+    }
+    await paintCatalog();
   });
-  $('phone-toggle').addEventListener('click', async () => {
-    const info = await api.getCatalogInfo();
-    if (info.running) { await api.stopCatalog(); await paintPhone(); return; }
-    const r = await api.startCatalog();
-    await paintPhone(r.ok ? '' : t(`phone_err_${r.error}`));
+  $('phone-toggle').addEventListener('change', async (ev) => {
+    catNote = '';
+    $('phone-toggle').disabled = true;
+    const r = ev.target.checked ? await api.startCatalog() : await api.stopCatalog();
+    $('phone-toggle').disabled = false;
+    await paintCatalog(r?.ok === false ? t(`phone_err_${r.error}`) : '');
   });
 
   function syncCatalogCodeOptions() {
@@ -3137,7 +3162,7 @@
     const s = await api.getSettings();
     paintTop();
     renderToken.placeholder = await api.hasRenderToken() ? t('render_token_saved') : '';
-    paintPhone();
+    paintCatalog();
     $('set-key').value = s.omdbKey;
     //~ $('set-ai-url').value = s.aiBaseUrl || '';
     //~ $('set-ai-key').value = s.aiKey || '';
