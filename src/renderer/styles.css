@@ -750,7 +750,7 @@ body.selecting main { padding-block-end: 6rem; }
 /* sales report tables */
 #rep-dlg { width: min(58rem, 94vw); }
 #rep-tabs {
-  flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem;
+  flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem;
   padding: 0.7rem 1.4rem; border-block-end: 1px solid var(--line); background: var(--raised);
 }
 #rep-tabs .chip { justify-content: center; min-height: 2.4rem; height: auto; padding: 0.4rem; text-align: center; border-radius: 0.65rem; }
@@ -776,6 +776,7 @@ table.sales tbody th { font-weight: 500; }
 table.sales tbody tr:last-child > * { border-block-end: 0; }
 @media (max-width: 600px) {
   #rep-tabs, .report-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #rep-tabs .chip:last-child:nth-child(odd) { grid-column: 1 / -1; }
   #rep-dlg .sheet-head, #rep-tabs, #rep-body { padding-inline: 0.85rem; }
   #rep-body .loc { display: flex; flex-wrap: wrap; }
   #rep-body .loc .where { flex: 1 1 100%; }

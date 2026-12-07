@@ -2682,7 +2682,7 @@
             h('button', { type: 'button', class: 'btn', disabled: !c.online, onclick: async () => { const x = await api.openLocation(c.locationId); if (!x.ok) setStatus(errText(x.error)); } }, t('open_folder'))))))));
     },
   };
-  // The archive as a printable list by genre. Printing goes through the print dialog, which also saves a PDF.
+  // The archive as a printable list by genre (a tab of Reports since 2026-12-07). Printing goes through the print dialog, which also saves a PDF.
   async function renderCinemaList(body) {
     const [groups, { shopName: shop }] = await Promise.all([api.getCatalog(), api.getSettings()]);
     const total = groups.reduce((n, g) => n + g.items.length, 0);
@@ -2696,18 +2696,6 @@
       ...groups.map((g) => h('section', {}, h('h3', {}, `${g.genre ? genreName(g.genre) : t('cat_other')} (${g.items.length})`))));
   }
 
-  $('cinema-list-btn').addEventListener('click', async () => {
-    const dlg = $('cinema-list-dlg');
-    const body = $('cinema-list-body');
-    body.replaceChildren(h('p', { class: 'help', role: 'status' }, t('cat_loading')));
-    dlg.showModal();
-    try {
-      await renderCinemaList(body);
-    } catch {
-      body.replaceChildren(h('p', { class: 'help', role: 'alert' }, t('cat_load_failed')));
-    }
-  });
-  $('cinema-list-x').addEventListener('click', () => $('cinema-list-dlg').close());
 
   // Lists customers send from the phone catalog go straight into their copy list (made on the first list, found again after).
   // A list the app has not applied yet (it also arrives while the app is closed) is applied here, oldest first.
@@ -2871,6 +2859,8 @@
       await paint();
       body.replaceChildren(filter, printForm, list);
     },
+    // the printable cinema list (was a sidebar button)
+    cinema: renderCinemaList,
   });
   let repTab = 'gaps';
   let reportRequest = 0;
