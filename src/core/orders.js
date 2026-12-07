@@ -78,20 +78,6 @@ function setPaid(db, id, amount) {
   return { ok: true, paid, due: r.price - paid };
 }
 
-// named customers who still owe, biggest debt first; a nameless order has nobody to ask
-function debtors(db) {
-  const by = new Map();
-  for (const r of db.prepare("SELECT customer, customer_key, phone, created, price, paid FROM orders WHERE customer_key != '' AND price IS NOT NULL AND price > paid ORDER BY created DESC, id DESC").all()) {
-    const d = by.get(r.customer_key) ?? { name: r.customer, phone: null, due: 0, orders: 0, last: r.created };
-    if (r.customer < d.name) d.name = r.customer;
-    d.phone ??= r.phone;
-    d.due += r.price - r.paid;
-    d.orders += 1;
-    by.set(r.customer_key, d);
-  }
-  return [...by.values()].sort((a, b) => b.due - a.due || a.name.localeCompare(b.name));
-}
-
 const pad = (n) => String(n).padStart(2, '0');
 
 // income and demand: totals, per day and per month (the computer's local calendar, newest first) and the titles copied most often.
@@ -184,4 +170,4 @@ function removeRequest(db, id) {
   db.prepare('DELETE FROM requests WHERE id = ?').run(id);
 }
 
-module.exports = { addAsker, removeAsker, payOrder, setPaid, debtors, salesReport, customerKey, nameKey: keyOf, priceCount, priceOf, recordOrder, listOrders, deliveredTo, customers, removeOrder, addRequest, listRequests, removeRequest };
+module.exports = { addAsker, removeAsker, payOrder, setPaid, salesReport, customerKey, nameKey: keyOf, priceCount, priceOf, recordOrder, listOrders, deliveredTo, customers, removeOrder, addRequest, listRequests, removeRequest };

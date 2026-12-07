@@ -12,14 +12,9 @@ const byNumberDesc = (get) => (a, b) => {
   if (y == null) return -1;
   return y - x;
 };
-// quality filter flags; a chosen set must ALL hold
 // two genre chips of their own in the filter sheet: the films / the TV series of the IMDb Top 250 (core/top250.js), listed from rank 1 down
 const TOP_GENRES = { top250: 'movie', 'top250 series': 'series' };
 const TOP_NAMES = { movie: 'Top250', series: 'Top250 Series' };
-const QUALITY = {
-  dub: (q) => q.dub, sub: (q) => q.sub, hardsub: (q) => q.hardsub,
-  hd: (q) => q.res === '1080p' || q.res === '4K', '4k': (q) => q.res === '4K',
-};
 const SORTS = {
   name: byName,
   year: byNumberDesc((e) => num(e.year)),
@@ -63,7 +58,7 @@ function createSearch(db) {
     return fuse;
   };
   return {
-    query({ query = '', tab = 'all', genres = [], tags = [], countries = [], attention = [], quality = [], sort = 'name' } = {}) {
+    query({ query = '', tab = 'all', genres = [], tags = [], countries = [], attention = [], sort = 'name' } = {}) {
       if (!all) build();
       const q = query.trim();
       const quoted = /^"(.+)"$/.exec(q);
@@ -81,16 +76,10 @@ function createSearch(db) {
       // a film made in several countries matches when it is from ANY chosen one
       const hasCountries = (e) => !wantedCountries.length || e.countryList.some((x) => wantedCountries.includes(x.toLowerCase()));
       const hasAttention = (e) => !attention.length || attention.includes(e.attention);
-      const hasQuality = (e) => quality.every((f) => QUALITY[f]?.(e.quality));
-      const qualityCounts = Object.fromEntries(Object.keys(QUALITY).map((f) => [f, 0]));
 
       // each group of counts ignores its own filter, so a chip keeps its number while others of its group are selected
       const attentionCounts = { ok: 0, guess: 0, problem: 0 };
-      for (const e of list) if (hasGenres(e) && hasTags(e) && hasCountries(e) && hasQuality(e)) attentionCounts[e.attention] += 1;
-      for (const e of list) {
-        if (!(hasGenres(e) && hasTags(e) && hasCountries(e) && hasAttention(e))) continue;
-        for (const f of Object.keys(QUALITY)) if (QUALITY[f](e.quality)) qualityCounts[f] += 1;
-      }
+      for (const e of list) if (hasGenres(e) && hasTags(e) && hasCountries(e)) attentionCounts[e.attention] += 1;
       const countOf = (pick, keep) => {
         const counts = new Map();
         for (const e of list.filter(keep)) {
@@ -102,20 +91,20 @@ function createSearch(db) {
         }
         return [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
       };
-      const keepForGenres = (e) => hasAttention(e) && hasTags(e) && hasCountries(e) && hasQuality(e);
+      const keepForGenres = (e) => hasAttention(e) && hasTags(e) && hasCountries(e);
       const genreCounts = countOf((e) => e.genreList, keepForGenres);
       for (const kind of ['series', 'movie']) { // unshift: films first, then series, both before the real genres
         const n = list.filter((e) => keepForGenres(e) && e.top250 != null && e.kind === kind).length;
         if (n) genreCounts.unshift({ name: TOP_NAMES[kind], count: n });
       }
-      const tagCounts = countOf((e) => e.userTags, (e) => hasAttention(e) && hasGenres(e) && hasCountries(e) && hasQuality(e));
-      const countryCounts = countOf((e) => e.countryList, (e) => hasAttention(e) && hasGenres(e) && hasTags(e) && hasQuality(e));
+      const tagCounts = countOf((e) => e.userTags, (e) => hasAttention(e) && hasGenres(e) && hasCountries(e));
+      const countryCounts = countOf((e) => e.countryList, (e) => hasAttention(e) && hasGenres(e) && hasTags(e));
 
-      list = list.filter((e) => hasGenres(e) && hasTags(e) && hasCountries(e) && hasAttention(e) && hasQuality(e));
+      list = list.filter((e) => hasGenres(e) && hasTags(e) && hasCountries(e) && hasAttention(e));
       // the second comparison keeps equal entries in alphabetical order
       const cmp = SORTS[sort] || byName;
       list.sort(wantTop ? (a, b) => a.top250 - b.top250 : (a, b) => cmp(a, b) || byName(a, b)); // the Top 250 genre lists by rank, whatever the sort is
-      return { entries: list, genres: genreCounts, tagCounts, countryCounts, attentionCounts, qualityCounts };
+      return { entries: list, genres: genreCounts, tagCounts, countryCounts, attentionCounts };
     },
     // every manual tag with the number of entries that carry it, for suggestions
     tagList() {

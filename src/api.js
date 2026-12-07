@@ -31,7 +31,7 @@ const { verifyFiles } = require('./core/verify.js');
 const { createRate } = require('./core/rate.js');
 const { similarTo } = require('./core/similar.js');
 const playlists = require('./core/playlists.js');
-const { relatedTo, relatedMap, franchiseKey } = require('./core/related');
+const { relatedTo, relatedMap } = require('./core/related');
 const { seriesGaps } = require('./core/gaps.js');
 const { catalogByGenre, duplicates } = require('./core/reports.js');
 const { exportData, importData } = require('./core/backup.js');
@@ -1183,8 +1183,7 @@ function createApi({
     async getCustomers() {
       return orders.customers(db);
     },
-    // money: what is still owed, payments that come later, and income / demand over the last N days (no N: everything)
-    async getDebtors() { return orders.debtors(db); },
+    // money: payments that come later, and income / demand over the last N days (no N: everything)
     async payOrder(id, amount) { return orders.payOrder(db, id, amount); },
     async setOrderPaid(id, amount) { return orders.setPaid(db, id, amount); },
     async getSales({ days = 0 } = {}) {
@@ -1384,16 +1383,6 @@ function createApi({
       const e = search.find(key);
       if (e) for (const r of playlistRefs([key])) playlists.removeRef(db, id, r);
       return { ok: true };
-    },
-    // a collection named after the film, holding it and the other films of its series, oldest first
-    async createPlaylistFromRelated(key) {
-      const e = search.find(key);
-      if (!e || e.kind === 'collection' || e.titleId == null) return { ok: false, error: 'unknown' };
-      const same = [e, ...relatedTo(e, search.query({}).entries)].sort((a, b) => (/\d{4}/.exec(a.year)?.[0] ?? 9999) - (/\d{4}/.exec(b.year)?.[0] ?? 9999));
-      const made = playlists.create(db, { name: franchiseKey(e.title).replace(/(^|\s)\S/g, (c) => c.toUpperCase()) || e.title, note: '' }, now());
-      if (!made.ok) return made;
-      playlists.setRefs(db, made.id, playlistRefs(same.map((x) => x.key)));
-      return made;
     },
     // "Remove" from the archive view: only the app forgets to show it, the folder on the disk is never touched and a rescan keeps it hidden
     async hideEntry(key) {
