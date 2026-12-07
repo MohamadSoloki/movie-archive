@@ -412,6 +412,7 @@
     const before = new Set(groups.map((g) => g.key));
     groups = await api.getFolderReviews();
     const now = new Set(groups.map((g) => g.key));
+    $('grp-btn').hidden = !groups.length; // owner request 2026-12-07: only shown while a folder waits for review
     $('grp-badge').hidden = !groups.length;
     $('grp-badge').textContent = String(groups.length);
     $('grp-btn').title = groups.length ? t('grp_badge_title', { n: groups.length }) : '';
@@ -420,7 +421,7 @@
     const done = [];
     for (const k of gone) if (await api.getEntry(k)) done.push(k);
     if (done.length) setStatus(t('grp_created', { name: done.map((k) => k.split('|').pop().split('/').pop()).join('، ') }));
-    if ($('grp-dlg').open) paintGroups();
+    if ($('grp-dlg').open) { if (groups.length) paintGroups(); else $('grp-dlg').close(); } // last pending folder done: nothing left to show
   }
   function groupRow(g, r) {
     const msg = h('p', { class: 'msg', role: 'alert' });
