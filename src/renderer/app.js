@@ -637,22 +637,6 @@
     }
   }
 
-  // in the film drawer: put this film in a collection, or start one from its series
-  function playlistSection(e) {
-    const box = h('section', { class: 'mytags' });
-    const note = h('p', { class: 'msg', role: 'alert' });
-    const add = h('button', {
-      type: 'button', class: 'btn', 'aria-haspopup': 'dialog', onclick: () => openPlaylistPicker(e),
-    }, icon('check'), t('pl_add'));
-    const series = h('button', { type: 'button', class: 'btn', onclick: async () => {
-      const r = await api.createPlaylistFromRelated(e.key);
-      if (!r.ok) { note.textContent = t(`pl_err_${r.error}`); return; }
-      await openPlaylists(r.id);
-    } }, icon('layers'), t('pl_from_series'));
-    box.append(h('h3', {}, t('pl_title')), h('div', { class: 'hero-actions' }, add, series), note);
-    return box;
-  }
-
   // ---- right-click menu on a card (also the Menu key / Shift+F10) --------
   // Everything here only changes the app's own data; hiding a title never touches its folder.
   function closeMenu() { document.getElementById('ctx-menu')?.remove(); }
@@ -2066,7 +2050,6 @@
           }, icon('search'), t('online_info_fix'))) : null,
         h('div', { class: 'detail-editors' }, myTagsSection(e), persianNameSection(e)),
         qualitySection(e),
-        playlistSection(e),
         e.genreList.length || e.top250 ? h('div', { class: 'detail-tags', 'aria-label': t('genres') }, e.top250 ? h('span', { class: 'tag mine top', dir: 'ltr', title: topText(e) }, `#${e.top250}`) : null, ...e.genreList.map((g) => h('button', {
           type: 'button', class: 'tag', 'aria-pressed': String(hasGenre(g)), onclick: () => { toggleGenre(g); },
         }, genreName(g)))) : null,
