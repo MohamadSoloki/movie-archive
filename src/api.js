@@ -41,8 +41,8 @@ const { diffWish, saveWish, unchangedReceipt } = require('./core/lists.js');
 const { episodesIn, episodeFilter } = require('./core/seasons.js');
 const { readSeriesFolder, countEpisodes, videosUnder } = require('./core/series-folder.js');
 const seasonCounts = require('./core/seasoncounts.js');
-const { askGuide, LIMIT: GUIDE_LIMIT } = require('./core/guide.js');
-const chats = require('./core/chats.js');
+//~ const { askGuide, LIMIT: GUIDE_LIMIT } = require('./core/guide.js');
+//~ const chats = require('./core/chats.js');
 const { extractMalId, parseLink } = require('./core/link.js');
 const { ProviderError } = require('./core/errors.js');
 // IPv4 addresses of this computer, best first: what a phone on the same Wi-Fi is most likely to reach.
@@ -784,36 +784,36 @@ function createApi({
     return { running: true, url: catalogUrl, urls, offline: !urls.length && catalogUrl.startsWith('http://127.0.0.1:'), qr: await qr(catalogUrl), internet: await internetInfo() };
   }
 
-  // The AI menu (owner only): the typed turns [{role, content}] go to a chat model that looks things up in the archive through one search tool.
-  // -> {ok, text, items, offTopic?} or {ok:false, error}
-  async function guideAnswer(turns) {
-    const names = (list) => list.slice(0, 40).map((x) => x.name);
-    const all = search.query({});
-    const num = (v) => { const n = parseFloat(v); return Number.isNaN(n) ? null : n; };
-    const archive = {
-      hints: { genres: names(all.genres), countries: names(all.countryCounts) },
-      search: (a) => {
-        const tab = ['movie', 'series', 'anime', 'animation'].includes(a.kind) ? a.kind : 'all';
-        const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 6) : []);
-        const sort = ['rating', 'year', 'name', 'added'].includes(a.sort) ? a.sort : 'rating';
-        const from = Number.isFinite(+a.year_from) ? +a.year_from : null;
-        const to = Number.isFinite(+a.year_to) ? +a.year_to : null;
-        const min = Number.isFinite(+a.min_rating) ? +a.min_rating : null;
-        const limit = Math.max(1, Math.min(GUIDE_LIMIT, Math.trunc(+a.limit) || 10));
-        return search.query({ query: typeof a.query === 'string' ? a.query.slice(0, 100) : '', tab, genres: list(a.genres), countries: list(a.countries), sort }).entries
-          .filter((e) => e.kind !== 'collection' && e.status === 'matched')
-          .filter((e) => (from == null || num(e.year) >= from) && (to == null || num(e.year) <= to) && (min == null || num(e.rating) >= min))
-          .slice(0, limit)
-          .map((e) => ({ key: e.key, title: e.title, persianName: e.persianName ?? undefined, year: e.year, kind: e.section ?? e.kind, genres: e.genreList, rating: e.rating,
-            director: e.director, runtime: e.runtime, countries: e.countryList, plot: e.plot ? String(e.plot).slice(0, 160) : undefined }));
-      },
-    };
-    const cfg = { baseUrl: getSetting(db, 'aiBaseUrl'), key: getSetting(db, 'aiKey'), model: getSetting(db, 'aiModel') };
-    const r = await askGuide({ cfg, history: turns, archive, fetch });
-    if (!r.ok) return r;
-    const items = r.keys.map((k) => search.find(k)).filter(Boolean).map(lightOf);
-    return { ok: true, text: r.text, items, ...(r.offTopic ? { offTopic: true } : {}) };
-  }
+  //~ // The AI menu (owner only): the typed turns [{role, content}] go to a chat model that looks things up in the archive through one search tool.
+  //~ // -> {ok, text, items, offTopic?} or {ok:false, error}
+  //~ async function guideAnswer(turns) {
+    //~ const names = (list) => list.slice(0, 40).map((x) => x.name);
+    //~ const all = search.query({});
+    //~ const num = (v) => { const n = parseFloat(v); return Number.isNaN(n) ? null : n; };
+    //~ const archive = {
+      //~ hints: { genres: names(all.genres), countries: names(all.countryCounts) },
+      //~ search: (a) => {
+        //~ const tab = ['movie', 'series', 'anime', 'animation'].includes(a.kind) ? a.kind : 'all';
+        //~ const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 6) : []);
+        //~ const sort = ['rating', 'year', 'name', 'added'].includes(a.sort) ? a.sort : 'rating';
+        //~ const from = Number.isFinite(+a.year_from) ? +a.year_from : null;
+        //~ const to = Number.isFinite(+a.year_to) ? +a.year_to : null;
+        //~ const min = Number.isFinite(+a.min_rating) ? +a.min_rating : null;
+        //~ const limit = Math.max(1, Math.min(GUIDE_LIMIT, Math.trunc(+a.limit) || 10));
+        //~ return search.query({ query: typeof a.query === 'string' ? a.query.slice(0, 100) : '', tab, genres: list(a.genres), countries: list(a.countries), sort }).entries
+          //~ .filter((e) => e.kind !== 'collection' && e.status === 'matched')
+          //~ .filter((e) => (from == null || num(e.year) >= from) && (to == null || num(e.year) <= to) && (min == null || num(e.rating) >= min))
+          //~ .slice(0, limit)
+          //~ .map((e) => ({ key: e.key, title: e.title, persianName: e.persianName ?? undefined, year: e.year, kind: e.section ?? e.kind, genres: e.genreList, rating: e.rating,
+            //~ director: e.director, runtime: e.runtime, countries: e.countryList, plot: e.plot ? String(e.plot).slice(0, 160) : undefined }));
+      //~ },
+    //~ };
+    //~ const cfg = { baseUrl: getSetting(db, 'aiBaseUrl'), key: getSetting(db, 'aiKey'), model: getSetting(db, 'aiModel') };
+    //~ const r = await askGuide({ cfg, history: turns, archive, fetch });
+    //~ if (!r.ok) return r;
+    //~ const items = r.keys.map((k) => search.find(k)).filter(Boolean).map(lightOf);
+    //~ return { ok: true, text: r.text, items, ...(r.offTopic ? { offTopic: true } : {}) };
+  //~ }
 
   return {
     async getSettings() {
@@ -1015,33 +1015,33 @@ function createApi({
         WHERE title_id = ? AND season > 0 AND number > 0 GROUP BY season ORDER BY season`).all(entry.titleId);
       return { ...entry, episodeCounts };
     },
-    // AI menu chats (owner only): each chat keeps its own messages; film cards are stored as keys and looked up again here
-    async getChats() { return chats.list(db); },
-    async createChat() { return chats.create(db, now()); },
-    async getChat(id) {
-      const c = chats.get(db, id);
-      if (!c) return { ok: false, error: 'unknown' };
-      const messages = c.messages.map((m) => ({ role: m.role, status: m.status, content: m.content, items: m.keys.map((k) => search.find(k)).filter(Boolean).map(lightOf) }));
-      return { ok: true, chat: c.chat, messages };
-    },
-    async renameChat(id, title) { return chats.rename(db, id, title); },
-    async deleteChat(id) { return chats.remove(db, id); },
-    // one question in a chat: saved, answered from the last 10 turns of THAT chat, the answer (or the error) saved too
-    // -> {ok:true, message:{role, status, content, items}} (status ok|offtopic|error; an error message holds the error kind in content)
-    async askChat(id, text) {
-      if (!chats.exists(db, id)) return { ok: false, error: 'unknown' };
-      const q = String(text ?? '').trim().slice(0, 1000);
-      if (!q) return { ok: false, error: 'empty' };
-      chats.addMessage(db, id, { role: 'user', content: q }, now());
-      let r;
-      try { r = await guideAnswer(chats.historyOf(db, id)); } catch { r = { ok: false, error: 'network' }; }
-      const reply = r.ok
-        ? { role: 'assistant', status: r.offTopic ? 'offtopic' : 'ok', content: r.offTopic ? '' : r.text, items: r.items }
-        : { role: 'assistant', status: 'error', content: r.error, items: [] };
-      // the chat may have been deleted while the model was thinking
-      if (chats.exists(db, id)) chats.addMessage(db, id, { ...reply, keys: reply.items.map((e) => e.key) }, now());
-      return { ok: true, message: reply };
-    },
+    //~ // AI menu chats (owner only): each chat keeps its own messages; film cards are stored as keys and looked up again here
+    //~ async getChats() { return chats.list(db); },
+    //~ async createChat() { return chats.create(db, now()); },
+    //~ async getChat(id) {
+      //~ const c = chats.get(db, id);
+      //~ if (!c) return { ok: false, error: 'unknown' };
+      //~ const messages = c.messages.map((m) => ({ role: m.role, status: m.status, content: m.content, items: m.keys.map((k) => search.find(k)).filter(Boolean).map(lightOf) }));
+      //~ return { ok: true, chat: c.chat, messages };
+    //~ },
+    //~ async renameChat(id, title) { return chats.rename(db, id, title); },
+    //~ async deleteChat(id) { return chats.remove(db, id); },
+    //~ // one question in a chat: saved, answered from the last 10 turns of THAT chat, the answer (or the error) saved too
+    //~ // -> {ok:true, message:{role, status, content, items}} (status ok|offtopic|error; an error message holds the error kind in content)
+    //~ async askChat(id, text) {
+      //~ if (!chats.exists(db, id)) return { ok: false, error: 'unknown' };
+      //~ const q = String(text ?? '').trim().slice(0, 1000);
+      //~ if (!q) return { ok: false, error: 'empty' };
+      //~ chats.addMessage(db, id, { role: 'user', content: q }, now());
+      //~ let r;
+      //~ try { r = await guideAnswer(chats.historyOf(db, id)); } catch { r = { ok: false, error: 'network' }; }
+      //~ const reply = r.ok
+        //~ ? { role: 'assistant', status: r.offTopic ? 'offtopic' : 'ok', content: r.offTopic ? '' : r.text, items: r.items }
+        //~ : { role: 'assistant', status: 'error', content: r.error, items: [] };
+      //~ // the chat may have been deleted while the model was thinking
+      //~ if (chats.exists(db, id)) chats.addMessage(db, id, { ...reply, keys: reply.items.map((e) => e.key) }, now());
+      //~ return { ok: true, message: reply };
+    //~ },
     // films of the archive that resemble this one, with why (genre, director, actors, country, tags)
     // the same series or franchise (by name, or the same owner folder), oldest first; shown before the similar list
     async getRelated(key) {
