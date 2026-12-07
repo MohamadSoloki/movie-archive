@@ -1052,28 +1052,6 @@
 
   // ---- detail panel ----------------------------------------------------
 
-  function locationRow(l) {
-    const notes = [];
-    if (l.season) notes.push(t('season_n', { n: Number(l.season) }));
-    if (l.missing) notes.push(t('badge_missing'));
-    else {
-      if (l.isEmpty) notes.push(t('badge_empty'));
-      if (!l.online) notes.push(t('badge_offline'));
-    }
-    const blocked = !l.online ? t('open_offline') : (l.missing ? t('open_missing') : null);
-    return h('li', { class: 'loc' },
-      h('span', { class: `led ${l.online ? 'on' : 'off'}` }),
-      h('span', { class: 'where' }, `${l.driveLabel || l.driveSerial} `, h('span', { class: 'path' }, l.relPath)),
-      notes.length ? h('span', { class: 'note' }, notes.join(state.lang === 'fa' ? '، ' : ', ')) : null,
-      h('button', {
-        type: 'button', class: 'btn open', disabled: !!blocked, title: blocked, 'aria-label': `${t('open_folder')}: ${l.relPath}`,
-        onclick: async () => {
-          const r = await api.openLocation(l.id);
-          if (!r.ok) setStatus(errText(r.error));
-        },
-      }, icon('folder'), t('open_folder')));
-  }
-
   // director / cast as buttons: a click searches the archive for exactly that name (the search box gets "Name" in quotes)
   function peopleLinks(text) {
     const names = String(text ?? '').split(/\s*[,،]\s*/).map((n) => n.replace(/\s*\([^)]*\)\s*$/, '').trim()).filter(Boolean);
@@ -2059,8 +2037,6 @@
         e.titleId != null && e.kind !== 'collection' ? similarSection(e) : null,
         e.titleId != null && e.kind !== 'collection' ? recommendSection(e) : null,
         e.titleId != null && e.kind !== 'movie' ? airingSection(e) : null,
-        e.kind !== 'series' && e.section !== 'anime'
-          ? h('section', {}, h('h3', {}, t('locations')), h('ul', { class: 'plain' }, e.locations.map(locationRow))) : null,
         e.titleId == null && e.status === 'review' ? candidatesSection(e) : null,
         fixSection(e),
       ].filter(Boolean)));
