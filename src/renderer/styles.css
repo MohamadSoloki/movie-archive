@@ -538,6 +538,8 @@ dialog[open] { animation: pop 0.18s ease-out; }
 @media (max-width: 760px) {
   #copy-dlg .sheet-head, #copy-dlg .sheet-body, #copy-dlg .sheet-foot { padding-inline: 0.9rem; }
   .copy-layout { grid-template-columns: minmax(0, 1fr); }
+  /* stacked: a long list must not push the destination and customer fields out of sight */
+  #copy-items { max-height: 13rem; overflow-y: auto; }
 }
 @media (max-width: 450px) {
   #copy-dlg { width: calc(100% - 1rem); max-height: calc(100dvh - 1rem); }

@@ -656,6 +656,8 @@
       [t('menu_details'), 'film', showDetail],
       !isCol ? [t('open_folder'), 'folder', async () => { const r = await api.openLocation(loc.id); if (!r.ok) setStatus(errText(r.error)); }, !loc] : null,
       [t(inCart(key) ? 'copy_remove' : 'copy_add'), 'layers', () => toggleCart(key, e.title)],
+      // shortcut: put it in the open list, open the copy dialog and leave the focus on «Start» (the shop still presses it)
+      [t('copy_now'), 'layers', () => { if (!inCart(key)) toggleCart(key, e.title); state.focusGo = true; $('copy-btn').click(); }],
       [t('pl_add'), 'check', () => openPlaylistPicker(e)],
       isCol ? [t('col_edit_info'), 'film', () => focusIn('.col-note')] : null,
       !isCol && e.attention === 'guess' ? [t('confirm_guess'), 'check', async () => { const r = await api.confirmGuess(key); if (r.ok) await refresh(true); }] : null,
@@ -1411,6 +1413,9 @@
 
   async function loadRemovable() {
     state.removable = await api.getRemovable();
+    // exactly one flash drive plugged in and no destination yet (a new list): use it; chooseDest paints the chips again.
+    // A destination the shop already chose, and a choice between several drives, are left alone.
+    if (!state.copying && !state.copyDest && state.removable.length === 1) { chooseDest(state.removable[0].root); return; }
     $('copy-removable').replaceChildren(...state.removable.map((d) => chip(t('removable_chip', { drive: d.root.replace(/\\$/, ''), label: d.label, free: size(d.free) }), null,
       state.copyDest.toLowerCase() === d.root.toLowerCase(), () => chooseDest(d.root))));
   }
@@ -1478,6 +1483,7 @@
       skipped.parentElement.hidden = !plan.skipped.length;
     }
     renderCopyActions();
+    if (state.focusGo && !$('copy-go').disabled) { state.focusGo = false; $('copy-go').focus(); }
   }
 
   // the customer's choice of seasons / episodes, for the films that are in the list on screen
@@ -1763,6 +1769,7 @@
     renderGrid(); // the check marks on the cards belong to the list on screen
     renderCopy();
     updateCopyPlan();
+    if ($('copy-dlg').open) loadRemovable(); // a list with no destination yet takes the only flash drive
   }
 
   // A list that still has the automatic name ("List 3") takes the default folder name; a name the owner typed stays.
@@ -2253,6 +2260,7 @@
     if (currentList()) { currentList()[field] = $(id).value.trim(); saveLists(); } });
   $('copy-customer').addEventListener('input', () => { if (currentList()) { currentList().customer = $('copy-customer').value.trim(); saveLists(); renderListSelect(); } clearTimeout(deliveredTimer); deliveredTimer = setTimeout(updateDelivered, 250); });
   $('copy-x').addEventListener('click', () => { if (!state.copying) $('copy-dlg').close(); });
+  $('copy-dlg').addEventListener('close', () => { state.focusGo = false; });
   $('copy-dlg').addEventListener('cancel', (ev) => { if (state.copying) ev.preventDefault(); }); // Esc must not hide a running copy
   $('copy-name').addEventListener('input', () => {
     const l = currentList();
