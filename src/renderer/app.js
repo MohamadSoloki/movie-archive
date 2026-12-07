@@ -1622,6 +1622,10 @@
       order.price != null ? h('p', { class: 'total' }, t('price_total', { n: money(order.price) })) : null,
       order.due > 0 ? h('p', {}, t('invoice_paid_due', { paid: money(order.paid), due: money(order.due) })) : null,
       order.note ? h('p', { dir: 'auto' }, order.note) : null));
+    // "Save as PDF" proposes the page title as the file name, so every invoice is saved as «Invoice» without asking (owner request 2026-12-07)
+    const title = document.title;
+    document.title = 'Invoice';
+    window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
     window.print();
   }
 
