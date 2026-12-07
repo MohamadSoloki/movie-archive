@@ -2824,7 +2824,7 @@
     // income, what is still owed and the titles copied most often
     async sales(body) {
       const days = salesDays;
-      const [s, debtors] = await Promise.all([api.getSales({ days }), api.getDebtors()]);
+      const s = await api.getSales({ days });
       const ranges = h('div', { class: 'chips', role: 'group', 'aria-label': t('sales_range') }, [[30, 'sales_30'], [90, 'sales_90'], [0, 'sales_all']].map(([d, k]) => chip(t(k), null, days === d, () => { if (d !== salesDays) { salesDays = d; renderReports(); } })));
       const totals = h('dl', { class: 'report-totals' },
         [['sales_orders', String(s.totals.orders)], ['sales_income', money(s.totals.price)],
@@ -2836,10 +2836,6 @@
           h('tbody', {}, rows.map((r) => h('tr', {}, h('th', { scope: 'row' }, r.name), h('td', {}, String(r.orders)), h('td', {}, money(r.price)), h('td', {}, money(r.paid)))))));
       body.replaceChildren(ranges,
         totals,
-        h('h3', {}, t('sales_debtors')),
-        debtors.length ? h('ul', { class: 'plain orders' }, debtors.map((d) => h('li', { class: 'order' },
-          h('div', { class: 'order-head' }, h('strong', { dir: 'auto' }, d.name), d.phone ? h('span', { class: 'help', dir: 'ltr' }, d.phone) : null,
-            h('span', { class: 'price bad' }, money(d.due)), h('span', { class: 'help' }, t('sales_debt_orders', { n: d.orders })))))) : h('p', { class: 'help' }, t('sales_no_debt')),
         h('h3', {}, t('sales_months')), s.months.length ? table(s.months.map((m) => ({ ...m, name: monthOf(m.month) })), t('sales_month')) : h('p', { class: 'help' }, t('sales_empty')),
         h('h3', {}, t('sales_days')), s.days.length ? table(s.days.slice(0, 31).map((d) => ({ ...d, name: dayOf(d.day) })), t('sales_day')) : h('p', { class: 'help' }, t('sales_empty')),
         h('h3', {}, t('sales_top')), s.top.length ? h('ol', { class: 'plain' }, s.top.map((x) => h('li', { dir: 'auto' }, `${x.title} · ${t('sales_top_n', { n: x.count })}`))) : h('p', { class: 'help' }, t('sales_empty')));
