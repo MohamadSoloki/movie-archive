@@ -39,9 +39,12 @@
     <button id="copy-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg><span class="nav-label" data-i18n="copy_list"></span><span id="copy-badge" class="badge" hidden></span></button>
     <button id="rep-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nav-label" data-i18n="rep_btn"></span></button>
     <span class="side-gap" aria-hidden="true"></span>
-    <div id="code-box" class="code-box" role="group" aria-labelledby="code-label" hidden>
-      <span id="code-label" class="nav-label code-label" data-i18n="catalog_code_current"></span>
-      <div class="code-row">
+    <div id="code-box" class="code-box" role="group" aria-labelledby="code-label">
+      <div class="code-head">
+        <span id="code-label" class="nav-label code-label"></span>
+        <button id="code-set" type="button" class="code-refresh" data-i18n-label="code_settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
+      </div>
+      <div id="code-row" class="code-row" hidden>
         <svg class="code-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-bg" cx="12" cy="12" r="9"/><circle id="code-ring" class="ring-fg" cx="12" cy="12" r="9" transform="rotate(-90 12 12)"/></svg>
         <output id="code-number" dir="ltr" aria-live="off"></output>
         <button id="code-refresh" type="button" class="code-refresh" data-i18n-label="code_refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></button>
@@ -440,6 +443,30 @@
     <div id="rep-body" class="sheet-body"></div>
   </dialog>
 
+  <dialog id="code-dlg" class="sheet code-dlg" aria-labelledby="code-dlg-title">
+    <form id="code-form" class="sheet-form">
+      <header class="sheet-head">
+        <h2 id="code-dlg-title" data-i18n="catalog_code_title"></h2>
+        <button id="code-dlg-x" type="button" class="icon-btn" data-i18n-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <label class="catalog-code-toggle">
+          <input id="set-catalog-code" type="checkbox">
+          <span data-i18n="catalog_code_enable"></span>
+        </label>
+        <div id="catalog-code-options">
+          <label for="set-catalog-code-minutes" data-i18n="catalog_code_minutes"></label>
+          <input id="set-catalog-code-minutes" name="catalogCodeMinutes" type="number" min="1" max="1440" step="1" dir="ltr" required aria-describedby="catalog-code-help">
+          <p id="catalog-code-help" class="help" data-i18n="catalog_code_help"></p>
+        </div>
+      </div>
+      <footer class="sheet-foot">
+        <button id="code-dlg-cancel" type="button" class="btn" data-i18n="close"></button>
+        <button type="submit" class="btn primary" data-i18n="save"></button>
+      </footer>
+    </form>
+  </dialog>
+
   <dialog id="settings-dlg" class="sheet" aria-labelledby="settings-title">
     <form id="settings-form" class="sheet-form">
       <header class="sheet-head">
@@ -522,18 +549,6 @@
           <p class="help" id="phone-alt-h" data-i18n="phone_help_alt" hidden></p>
           <ul id="phone-alt" class="phone-alt" dir="ltr"></ul>
         </details>
-        <fieldset class="catalog-code-settings">
-          <legend data-i18n="catalog_code_title"></legend>
-          <label class="catalog-code-toggle">
-            <input id="set-catalog-code" type="checkbox">
-            <span data-i18n="catalog_code_enable"></span>
-          </label>
-          <div id="catalog-code-options">
-            <label for="set-catalog-code-minutes" data-i18n="catalog_code_minutes"></label>
-            <input id="set-catalog-code-minutes" name="catalogCodeMinutes" type="number" min="1" max="1440" step="1" dir="ltr" required aria-describedby="catalog-code-help">
-            <p id="catalog-code-help" class="help" data-i18n="catalog_code_help"></p>
-          </div>
-        </fieldset>
         <fieldset class="catalog-code-settings">
           <legend data-i18n="render_settings"></legend>
           <label for="render-token" data-i18n="render_token"></label>

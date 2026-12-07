@@ -393,7 +393,8 @@ dialog[open] { animation: pop 0.18s ease-out; }
   .side .nav-btn { flex: none; width: 2.6rem; padding: 0; justify-content: center; }
   .side .nav-label, .side .side-toggle { display: none; }
   .side .code-box { flex: none; margin: 0; padding: 0.15rem 0.4rem; }
-  .side .code-box .code-row { flex-direction: row; }
+  .side .code-box { display: flex; align-items: center; gap: 0.3rem; }
+  .side .code-box .code-row { flex-direction: row; margin: 0; }
   .side .badge { position: absolute; inset-block-start: 0.1rem; inset-inline-end: 0.05rem; min-width: 1.1rem; height: 1.1rem; font-size: 0.65rem; }
   .side-mini .side { width: auto; padding-inline: 0.75rem; }
   .side-gap { flex: none; width: 0.5rem; }
@@ -627,13 +628,18 @@ body.selecting main { padding-block-end: 6rem; }
   border: 1px solid var(--line); border-radius: 0.8rem; background: var(--raised);
 }
 .catalog-code-settings legend { padding-inline: 0.35rem; font-weight: 600; }
-#settings-dlg .catalog-code-toggle { display: flex; align-items: center; gap: 0.6rem; margin: 0; }
+.catalog-code-toggle { display: flex; align-items: center; gap: 0.6rem; margin: 0; }
 .catalog-code-toggle input { inline-size: 1.1rem; block-size: 1.1rem; accent-color: var(--accent); }
 #set-catalog-code-minutes { max-inline-size: 9rem; font-variant-numeric: tabular-nums; }
 /* the current list code, in the side menu: the ring is full when the code is new and empties clockwise as its time runs out */
 .code-box { margin: 0.25rem 0 0.5rem; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 0.8rem; background: var(--raised); }
 .code-box[hidden] { display: none; }
-.code-label { display: block; margin-block-end: 0.35rem; font-size: 0.8rem; color: var(--muted, var(--ink)); }
+.code-head { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+.code-label { display: block; flex: 1; min-inline-size: 0; font-size: 0.8rem; color: var(--muted, var(--ink)); }
+.code-row { margin-block-start: 0.35rem; }
+.code-row[hidden] { display: none; }
+.code-dlg { width: min(26rem, 94vw); }
+#code-dlg .sheet-body > * { flex: none; }
 .code-row { display: flex; align-items: center; gap: 0.5rem; }
 .code-ring { flex: none; inline-size: 1.5rem; block-size: 1.5rem; fill: none; stroke-width: 3; }
 .code-ring .ring-bg { stroke: var(--line); }
@@ -644,6 +650,7 @@ body.selecting main { padding-block-end: 6rem; }
 .code-refresh svg { inline-size: 1.1rem; block-size: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .side-mini .code-box { padding: 0.4rem 0.2rem; }
 .side-mini .code-label { display: none; }
+.side-mini .code-head { justify-content: center; }
 .side-mini .code-row { flex-direction: column; gap: 0.3rem; }
 .side-mini #code-number { flex: none; font-size: 1rem; }
 .phone-link { min-inline-size: 0; overflow-wrap: anywhere; color: var(--accent); text-decoration: underline; text-underline-offset: 0.22em; }

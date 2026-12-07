@@ -3084,7 +3084,9 @@
   }
   function showCode(info) {
     codeInfo = info;
-    $('code-box').hidden = !info.enabled;
+    // the box and its gear stay (the gear is the only way to turn the code on); the number row shows only while the code is required
+    $('code-row').hidden = !info.enabled;
+    $('code-label').textContent = t(info.enabled ? 'catalog_code_current' : 'catalog_code_off');
     clearInterval(codeTimer);
     if (!info.enabled) return;
     const value = String(info.code);
@@ -3096,6 +3098,24 @@
   $('code-refresh').addEventListener('click', async () => showCode(await api.refreshCatalogCode()));
   loadCode();
   $('set-catalog-code').addEventListener('change', syncCatalogCodeOptions);
+  // the code's own settings (they used to sit in Settings): on/off and how often the number changes
+  $('code-set').addEventListener('click', async () => {
+    const s = await api.getSettings();
+    $('set-catalog-code').checked = s.catalogCodeEnabled === true;
+    $('set-catalog-code-minutes').value = s.catalogCodeMinutes;
+    syncCatalogCodeOptions();
+    $('code-dlg').showModal();
+  });
+  $('code-dlg-x').addEventListener('click', () => $('code-dlg').close());
+  $('code-dlg-cancel').addEventListener('click', () => $('code-dlg').close());
+  $('code-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const on = $('set-catalog-code').checked;
+    await api.setSettings({ catalogCodeEnabled: on, ...(on ? { catalogCodeMinutes: $('set-catalog-code-minutes').valueAsNumber } : {}) });
+    $('code-dlg').close();
+    setStatus(t('saved'));
+    loadCode(); // the number shows up, changes its period or goes away as the setting says
+  });
 
   async function paintTop(note) {
     const i = await api.getTop250Info();
@@ -3129,9 +3149,6 @@
     $('set-price-episode').value = s.priceEpisode || '';
     $('set-price-movie').value = s.priceMovie || '';
     $('set-price-season').value = s.priceSeason || '';
-    $('set-catalog-code').checked = s.catalogCodeEnabled === true;
-    $('set-catalog-code-minutes').value = s.catalogCodeMinutes;
-    syncCatalogCodeOptions();
     backupNote('');
     paintCalc();
     $('settings-dlg').showModal();
@@ -3164,14 +3181,11 @@
       priceEpisode: $('set-price-episode').value,
       priceMovie: $('set-price-movie').value,
       priceSeason: $('set-price-season').value,
-      catalogCodeEnabled: $('set-catalog-code').checked,
-      ...($('set-catalog-code').checked ? { catalogCodeMinutes: $('set-catalog-code-minutes').valueAsNumber } : {}),
     });
     $('settings-dlg').close();
     setStatus(t('saved'));
     state.copyFolder = (await api.getSettings()).copyFolderName || '';
     applyCopyFolderDefault();
-    loadCode(); // the code shows up, changes its period or goes away as the setting says
   });
 
   new IntersectionObserver((entries) => {
