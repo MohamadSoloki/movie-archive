@@ -26,7 +26,7 @@ const TEXT = {
     episodesHint: 'شمارهٔ قسمت‌ها، مثلاً 1-5 یا 2 5 7', wholeSeason: 'همهٔ قسمت‌های موجود', invalidEpisodes: 'شمارهٔ قسمت‌های موجود را وارد کن.',
     genres: 'ژانرها', genreCount: 'انتخاب', addToList: 'اضافه به لیست سینمایی', inList: 'در لیست شما', updatePick: 'ثبت انتخاب فصل و قسمت',
     editSeasons: 'ویرایش فصل و قسمت', loading: 'در حال بارگذاری جزئیات…', detailError: 'جزئیات در دسترس نیست.', unknownTitle: 'این عنوان در کاتالوگ پیدا نشد.',
-    wholeSeries: 'انتخاب کل سریال', seasonPicker: 'انتخاب فصل و قسمت', applySeasonPick: 'ثبت انتخاب',
+    wholeSeries: 'انتخاب کل سریال', wholeShort: 'کل سریال', pickSeasons: 'فصل‌ها…', top250: '۲۵۰ برتر IMDb', seasonPicker: 'انتخاب فصل و قسمت', applySeasonPick: 'ثبت انتخاب',
     fullSeason: 'کل فصل', episodeField: 'شمارهٔ قسمت‌ها', episodeDisclosure: 'قسمت‌ها', emptySeasonPick: 'فصل یا قسمت دلخواهت را انتخاب کن.',
     episodeNumbersOnly: 'شمارهٔ قسمت را با عدد وارد کن. برای چند قسمت از فاصله، ویرگول یا خط تیره استفاده کن.',
     lastAvailableEpisode: 'آخرین قسمت این فصل', noEpisodeNumbers: 'شمارهٔ قسمت‌های این فصل هنوز ثبت نشده. می‌توانی فصل کامل را انتخاب کنی.',
@@ -121,6 +121,11 @@ span.card-poster { display: grid; place-items: center; padding: 1rem; border-blo
 .film .subtitle, .detail-heading h1, .detail-heading .subtitle { text-align: match-parent; }
 .film button { margin-top: auto; min-height: 44px; border: 1px solid var(--line); background: var(--wash); color: var(--accent); border-radius: 8px; padding: .35rem; font: 650 .94rem "Vazirmatn",sans-serif; }
 .film button::before { content: '+ '; }
+.film .acts { display: flex; gap: .35rem; margin-top: auto; }
+.film .acts button { flex: 1 1 0; min-width: 0; margin-top: 0; font-size: .86rem; }
+.film .acts .more { color: var(--muted); }
+.film .acts button::before { content: none; }
+.film .acts button { white-space: nowrap; padding-inline: .2rem; }
 .film.on button::before { content: '✓ '; }
 .film .meta { display: flex; flex-wrap: wrap; gap: .2rem .45rem; padding-bottom: .35rem; }
 .film .meta bdi { white-space: nowrap; }
@@ -274,7 +279,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
 </header>
 <section class="filters" id="catalogFilters">
   <div class="chips" id="kinds" role="group"></div>
-  <div class="tools"><label for="sort">${x.sort}</label><select id="sort" aria-label="${x.sort}"></select><button class="chip" type="button" id="genreToggle" aria-expanded="false" aria-controls="genres">${x.genres} ▾</button></div>
+  <div class="tools"><label for="sort">${x.sort}</label><select id="sort" aria-label="${x.sort}"></select><button class="chip" type="button" id="topToggle" aria-pressed="false" hidden>${x.top250}</button><button class="chip" type="button" id="genreToggle" aria-expanded="false" aria-controls="genres">${x.genres} ▾</button></div>
   <div class="chips" id="genres" role="group" aria-label="${x.genres}" hidden></div>
 </section>
 <main id="grid" tabindex="-1"></main>
@@ -342,7 +347,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
   ${renderDetailView.toString()}
   var T = ${client};
   var PAGE = 60;
-  var films = [], filmByKey = new Map(), kind = '', genres = new Set(), shown = PAGE, chosen = {}, sel = {}, P = { movie: 0, season: 0, episode: 0 };
+  var films = [], filmByKey = new Map(), kind = '', topOnly = false, genres = new Set(), shown = PAGE, chosen = {}, sel = {}, P = { movie: 0, season: 0, episode: 0 };
   var $ = function (id) { return document.getElementById(id); };
   function latinDigits(text) {
     return text.replace(/[۰-۹]/g, function (d) { return d.charCodeAt(0) - 1776; }).replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 1632; });
@@ -472,9 +477,11 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
   function visible() {
     var words = norm($('q').value).split(' ').filter(Boolean);
     var list = films.filter(function (f) {
-      return (!kind || f.kd === kind) && (!genres.size || f.g.some(function (g) { return genres.has(g); }))
+      return (!kind || f.kd === kind) && (!topOnly || f.tp != null) && (!genres.size || f.g.some(function (g) { return genres.has(g); }))
         && words.every(function (w) { return f._n.indexOf(w) >= 0; });
     });
+    // the IMDb Top 250 chip lists by rank, films first, then series (the two lists have their own #1)
+    if (topOnly) return list.sort(function (a, b) { return (a.kd === 'series') - (b.kd === 'series') || a.tp - b.tp; });
     return list.sort(function (a, b) { return SORTS[$('sort').value](a, b) || (a.f || a.t).localeCompare(b.f || b.t, 'fa'); });
   }
   var displayedFilms = [];
@@ -490,18 +497,24 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
       if (f.s) tags.push(formatNumber(f.s) + ' ' + T.seasons);
       var meta = [f.y].concat(tags).filter(Boolean).map(function (value) { return el('bdi', { dir: 'auto' }, [String(value)]); });
       var primaryGenres = f.g.slice(0, 2).join(' · ');
-      var pick = el('button', { type: 'button', 'aria-pressed': String(on), 'aria-label': (on ? T.picked : T.pick) + ' · ' + title }, [on ? T.picked : T.pick]);
-      if (f.s > 0) pick.setAttribute('aria-haspopup', 'dialog');
+      // a series: one tap adds the whole series, «فصل‌ها…» opens the season/episode picker; a film: one tap
+      var pick = el('button', { type: 'button', 'aria-pressed': String(on), 'aria-label': (on ? T.picked : f.s > 0 ? T.wholeSeries : T.pick) + ' · ' + title }, [on ? T.picked : f.s > 0 ? T.wholeShort : T.pick]);
       pick.onclick = function () {
-        if (f.s > 0) { openSeasonPicker(f); return; }
         var selected = !chosen[f.k];
         setChoice(f, selected, null, false);
         card.className = selected ? 'film on' : 'film';
         pick.setAttribute('aria-pressed', String(selected));
-        pick.setAttribute('aria-label', (selected ? T.picked : T.pick) + ' · ' + latinDigits(title));
-        pick.textContent = selected ? T.picked : T.pick;
+        pick.setAttribute('aria-label', (selected ? T.picked : f.s > 0 ? T.wholeSeries : T.pick) + ' · ' + latinDigits(title));
+        pick.textContent = selected ? T.picked : f.s > 0 ? T.wholeShort : T.pick;
+        if (selected) navigator.vibrate?.(12);
         updateBar();
       };
+      var actions = pick;
+      if (f.s > 0) {
+        var more = el('button', { type: 'button', 'class': 'more', 'aria-haspopup': 'dialog', 'aria-label': T.seasonPicker + ' · ' + title }, [T.pickSeasons]);
+        more.onclick = function () { openSeasonPicker(f); };
+        actions = el('div', { 'class': 'acts' }, [pick, more]);
+      }
       pick.id = 'pick-' + f.k;
       var card = el('div', { 'class': 'film' + (on ? ' on' : '') }, [
         detailLink(f, { class: 'img', 'aria-label': title, tabindex: '-1' }, [poster(f, 'card-poster', true),
@@ -510,7 +523,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
         el('div', { class: 'body' }, [detailLink(f, { class: 'title-link', id: 'title-' + f.k }, [
           el('b', { dir: 'auto' }, [title]),
         ]), subtitle ? el('small', { dir: 'auto', class: 'subtitle' }, [subtitle]) : '', el('small', { class: 'meta' }, meta),
-          primaryGenres ? el('small', { class: 'primary-genres', dir: 'auto' }, [primaryGenres]) : '', pick])]);
+          primaryGenres ? el('small', { class: 'primary-genres', dir: 'auto' }, [primaryGenres]) : '', actions])]);
       grid.append(card);
     });
     if (!list.length) {
@@ -558,6 +571,11 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     $('genreToggle').setAttribute('aria-expanded', String(open));
     $('genreToggle').textContent = T.genres + (genres.size ? ' · ' + formatNumber(genres.size) + ' ' + T.genreCount : '') + (open ? ' ▴' : ' ▾');
   }
+  $('topToggle').onclick = function () {
+    topOnly = !topOnly; shown = PAGE;
+    $('topToggle').setAttribute('aria-pressed', String(topOnly));
+    render();
+  };
   $('genreToggle').onclick = function () { $('genres').hidden = !$('genres').hidden; updateGenreToggle(); };
   $('tariffToggle').onclick = function () { $('tariffDialog').showModal(); };
   $('closeTariff').onclick = function () { $('tariffDialog').close(); };
@@ -862,6 +880,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
       var kinds = [['', T.all]];
       ['movie', 'series', 'animation', 'anime'].forEach(function (k) { if (films.some(function (f) { return f.kd === k; })) kinds.push([k, T[k]]); });
       chips($('kinds'), kinds, function (v) { return kind === v; }, function (v) { kind = v; });
+      $('topToggle').hidden = !films.some(function (f) { return f.tp != null; });
       var count = {};
       films.forEach(function (f) { f.g.forEach(function (g) { count[g] = (count[g] || 0) + 1; }); });
       var gs = [['', T.all]].concat(Object.keys(count).sort(function (a, b) { return count[b] - count[a]; }).map(function (g) { return [g, g]; }));
