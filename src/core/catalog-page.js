@@ -26,7 +26,7 @@ const TEXT = {
     episodesHint: 'شمارهٔ قسمت‌ها، مثلاً 1-5 یا 2 5 7', wholeSeason: 'همهٔ قسمت‌های موجود', invalidEpisodes: 'شمارهٔ قسمت‌های موجود را وارد کن.',
     genres: 'ژانرها', genreCount: 'انتخاب', addToList: 'اضافه به لیست سینمایی', inList: 'در لیست شما', updatePick: 'ثبت انتخاب فصل و قسمت',
     editSeasons: 'ویرایش فصل و قسمت', loading: 'در حال بارگذاری جزئیات…', detailError: 'جزئیات در دسترس نیست.', unknownTitle: 'این عنوان در کاتالوگ پیدا نشد.',
-    wholeSeries: 'انتخاب کل سریال', wholeShort: 'کل سریال', pickSeasons: 'فصل‌ها…', top250: '۲۵۰ برتر IMDb', seasonPicker: 'انتخاب فصل و قسمت', applySeasonPick: 'ثبت انتخاب',
+    wholeSeries: 'انتخاب کل سریال', top250: '۲۵۰ برتر IMDb', seasonPicker: 'انتخاب فصل و قسمت', applySeasonPick: 'ثبت انتخاب',
     fullSeason: 'کل فصل', episodeField: 'شمارهٔ قسمت‌ها', episodeDisclosure: 'قسمت‌ها', emptySeasonPick: 'فصل یا قسمت دلخواهت را انتخاب کن.',
     episodeNumbersOnly: 'شمارهٔ قسمت را با عدد وارد کن. برای چند قسمت از فاصله، ویرگول یا خط تیره استفاده کن.',
     lastAvailableEpisode: 'آخرین قسمت این فصل', noEpisodeNumbers: 'شمارهٔ قسمت‌های این فصل هنوز ثبت نشده. می‌توانی فصل کامل را انتخاب کنی.',
@@ -121,11 +121,6 @@ span.card-poster { display: grid; place-items: center; padding: 1rem; border-blo
 .film .subtitle, .detail-heading h1, .detail-heading .subtitle { text-align: match-parent; }
 .film button { margin-top: auto; min-height: 44px; border: 1px solid var(--line); background: var(--wash); color: var(--accent); border-radius: 8px; padding: .35rem; font: 650 .94rem "Vazirmatn",sans-serif; }
 .film button::before { content: '+ '; }
-.film .acts { display: flex; gap: .35rem; margin-top: auto; }
-.film .acts button { flex: 1 1 0; min-width: 0; margin-top: 0; font-size: .86rem; }
-.film .acts .more { color: var(--muted); }
-.film .acts button::before { content: none; }
-.film .acts button { white-space: nowrap; padding-inline: .2rem; }
 .film.on button::before { content: '✓ '; }
 .film .meta { display: flex; flex-wrap: wrap; gap: .2rem .45rem; padding-bottom: .35rem; }
 .film .meta bdi { white-space: nowrap; }
@@ -497,24 +492,18 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
       if (f.s) tags.push(formatNumber(f.s) + ' ' + T.seasons);
       var meta = [f.y].concat(tags).filter(Boolean).map(function (value) { return el('bdi', { dir: 'auto' }, [String(value)]); });
       var primaryGenres = f.g.slice(0, 2).join(' · ');
-      // a series: one tap adds the whole series, «فصل‌ها…» opens the season/episode picker; a film: one tap
-      var pick = el('button', { type: 'button', 'aria-pressed': String(on), 'aria-label': (on ? T.picked : f.s > 0 ? T.wholeSeries : T.pick) + ' · ' + title }, [on ? T.picked : f.s > 0 ? T.wholeShort : T.pick]);
+      var pick = el('button', { type: 'button', 'aria-pressed': String(on), 'aria-label': (on ? T.picked : T.pick) + ' · ' + title }, [on ? T.picked : T.pick]);
+      if (f.s > 0) pick.setAttribute('aria-haspopup', 'dialog');
       pick.onclick = function () {
+        if (f.s > 0) { openSeasonPicker(f); return; }
         var selected = !chosen[f.k];
         setChoice(f, selected, null, false);
         card.className = selected ? 'film on' : 'film';
         pick.setAttribute('aria-pressed', String(selected));
-        pick.setAttribute('aria-label', (selected ? T.picked : f.s > 0 ? T.wholeSeries : T.pick) + ' · ' + latinDigits(title));
-        pick.textContent = selected ? T.picked : f.s > 0 ? T.wholeShort : T.pick;
-        if (selected) navigator.vibrate?.(12);
+        pick.setAttribute('aria-label', (selected ? T.picked : T.pick) + ' · ' + latinDigits(title));
+        pick.textContent = selected ? T.picked : T.pick;
         updateBar();
       };
-      var actions = pick;
-      if (f.s > 0) {
-        var more = el('button', { type: 'button', 'class': 'more', 'aria-haspopup': 'dialog', 'aria-label': T.seasonPicker + ' · ' + title }, [T.pickSeasons]);
-        more.onclick = function () { openSeasonPicker(f); };
-        actions = el('div', { 'class': 'acts' }, [pick, more]);
-      }
       pick.id = 'pick-' + f.k;
       var card = el('div', { 'class': 'film' + (on ? ' on' : '') }, [
         detailLink(f, { class: 'img', 'aria-label': title, tabindex: '-1' }, [poster(f, 'card-poster', true),
@@ -523,7 +512,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
         el('div', { class: 'body' }, [detailLink(f, { class: 'title-link', id: 'title-' + f.k }, [
           el('b', { dir: 'auto' }, [title]),
         ]), subtitle ? el('small', { dir: 'auto', class: 'subtitle' }, [subtitle]) : '', el('small', { class: 'meta' }, meta),
-          primaryGenres ? el('small', { class: 'primary-genres', dir: 'auto' }, [primaryGenres]) : '', actions])]);
+          primaryGenres ? el('small', { class: 'primary-genres', dir: 'auto' }, [primaryGenres]) : '', pick])]);
       grid.append(card);
     });
     if (!list.length) {
