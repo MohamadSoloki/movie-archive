@@ -1185,7 +1185,6 @@ function createApi({
     },
     // money: payments that come later, and income / demand over the last N days (no N: everything)
     async payOrder(id, amount) { return orders.payOrder(db, id, amount); },
-    async setOrderPaid(id, amount) { return orders.setPaid(db, id, amount); },
     async getSales({ days = 0 } = {}) {
       const n = Number(days);
       return orders.salesReport(db, { since: n > 0 ? now() - n * 86400000 : 0 });
@@ -1413,17 +1412,6 @@ function createApi({
       search.invalidate();
       return { ok: count > 0, count, ...(count ? {} : { error: 'unknown' }) };
     },
-    async getHidden() {
-      return db.prepare(`SELECT l.id, l.rel_path AS relPath, COALESCE(d.label, l.drive_serial) AS driveLabel, COALESCE(t.title, l.parsed_title, l.folder_name) AS title
-        FROM locations l LEFT JOIN drives d ON d.serial = l.drive_serial LEFT JOIN titles t ON t.id = l.title_id
-        WHERE l.hidden = 1 ORDER BY title COLLATE NOCASE`).all().map((r) => ({ ...r }));
-    },
-    async unhide(id) {
-      const r = db.prepare('UPDATE locations SET hidden = 0 WHERE id = ? AND hidden = 1').run(id);
-      if (!r.changes) return { ok: false, error: 'unknown' };
-      search.invalidate();
-      return { ok: true };
-    },
     // dub / sub set by hand on every folder of the entry (a collection: of every film in it). value true/false, or null = automatic again
     async setQualityMark(key, flag, value) {
       if (flag !== 'dub' && flag !== 'sub') return { ok: false, error: 'bad_flag' };
@@ -1530,8 +1518,6 @@ function createApi({
       const added = add.length ? await live.track(live.add(add, picks)) : 0;
       return { ok: true, added, removed, kept };
     },
-    // see seasonsOf
-    async getSeasons(key) { return seasonsOf(key); },
     // the same customer? (name compared the way the order history does)
     async customerKey(name) { return orders.customerKey(String(name ?? '')); },
     // what a customer's new selection changes in the list already made for them
@@ -1595,14 +1581,6 @@ function createApi({
       const ended = !!e && (e.ended ?? isEnded(e.year));
       const canAir = !!e && (e.kind === 'series' || e.type === 'anime') && !ended;
       return { canAir, ended, reminder: calendar.forKey(key) };
-    },
-    async getEpisodes(titleId) {
-      const seasons = new Map();
-      for (const e of db.prepare('SELECT season, number, name, released, rating, plot FROM episodes WHERE title_id = ? ORDER BY season, number').all(titleId)) {
-        if (!seasons.has(e.season)) seasons.set(e.season, { season: e.season, episodes: [] });
-        seasons.get(e.season).episodes.push({ number: e.number, name: e.name, released: e.released, rating: e.rating, plot: e.plot || null });
-      }
-      return [...seasons.values()];
     },
     // translates stored plots in the background; the renderer starts it on launch and from the settings
     async startPretranslate(onProgress = () => {}) {
@@ -1735,10 +1713,6 @@ function createApi({
       if (!Number.isFinite(version)) return { ok: false };
       db.prepare('UPDATE wishes SET applied = ? WHERE id = ? AND COALESCE(updated, created) = ?').run(version, id, version);
       db.prepare('DELETE FROM wishes WHERE applied IS NOT NULL AND COALESCE(updated, created) < ?').run(now() - 14 * 86400000);
-      return { ok: true };
-    },
-    async removeWish(id) {
-      db.prepare('DELETE FROM wishes WHERE id = ?').run(id);
       return { ok: true };
     },
     posterPath(file) {

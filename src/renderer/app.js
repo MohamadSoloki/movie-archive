@@ -67,6 +67,7 @@
       case 'network': return t('err_network');
       case 'no_drive': return t('err_no_drive');
       case 'drive_root': return t('err_drive_root');
+      case 'is_root': return t('err_is_root');
       case 'not_folder': return t('err_not_folder');
       case 'not_media': return t('err_not_media');
       case 'offline': return t('err_open_offline');

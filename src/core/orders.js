@@ -136,19 +136,6 @@ function removeOrder(db, id) {
   db.prepare('DELETE FROM orders WHERE id = ?').run(id);
 }
 
-// A film a customer asked for that the archive lacks. Asking again counts up; null for an empty or too long name.
-// `who` ({ customer, phone }, optional) is remembered once per person, so the shop can tell them when the film arrives.
-function addRequest(db, name, now, who = {}) {
-  const text = clean(name, 101);
-  const key = keyOf(text);
-  if (!key || text.length > 100) return null;
-  db.prepare('INSERT INTO requests(name, key, count, last) VALUES(?,?,1,?) ON CONFLICT(key) DO UPDATE SET count = count + 1, last = excluded.last')
-    .run(text, key, now);
-  const r = db.prepare('SELECT id, name, count FROM requests WHERE key = ?').get(key);
-  addAsker(db, r.id, who, now);
-  return { id: r.id, name: r.name, count: r.count };
-}
-
 function addAsker(db, requestId, { customer = '', phone = '' } = {}, created) {
   const name = clean(customer, 80);
   const tel = clean(phone, 30);
@@ -163,11 +150,4 @@ function listRequests(db) {
     .map((r) => ({ ...r, askers: askers.all(r.id).map((a) => ({ ...a })) }));
 }
 
-const removeAsker = (db, id) => { db.prepare('DELETE FROM request_askers WHERE id = ?').run(id); };
-
-function removeRequest(db, id) {
-  db.prepare('DELETE FROM request_askers WHERE request_id = ?').run(id);
-  db.prepare('DELETE FROM requests WHERE id = ?').run(id);
-}
-
-module.exports = { addAsker, removeAsker, payOrder, setPaid, salesReport, customerKey, nameKey: keyOf, priceCount, priceOf, recordOrder, listOrders, deliveredTo, customers, removeOrder, addRequest, listRequests, removeRequest };
+module.exports = { addAsker, payOrder, salesReport, customerKey, nameKey: keyOf, priceCount, priceOf, recordOrder, listOrders, deliveredTo, customers, removeOrder, listRequests };
