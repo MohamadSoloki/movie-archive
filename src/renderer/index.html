@@ -33,16 +33,19 @@
     <h2 id="side-title" class="sr" data-i18n="nav_label"></h2>
     <button id="folders-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="nav-label" data-i18n="folders"></span></button>
     <button id="cal-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="nav-label" data-i18n="cal_btn"></span><span id="cal-badge" class="badge" hidden></span></button>
-    <button id="guide-btn" type="button" class="nav-btn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M12 8.5l.9 2 2.1.9-2.1.9-.9 2-.9-2-2.1-.9 2.1-.9z"/></svg><span class="nav-label" data-i18n="guide_btn"></span></button>
-    <button id="grp-btn" type="button" class="nav-btn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m8.5 13 2.3 2.3 4.7-4.8"/></svg><span class="nav-label" data-i18n="grp_btn"></span><span id="grp-badge" class="badge" hidden></span></button>
+    <!--AI-OFF <button id="guide-btn" type="button" class="nav-btn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M12 8.5l.9 2 2.1.9-2.1.9-.9 2-.9-2-2.1-.9 2.1-.9z"/></svg><span class="nav-label" data-i18n="guide_btn"></span></button> AI-OFF-->
+    <button id="grp-btn" type="button" class="nav-btn" hidden aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m8.5 13 2.3 2.3 4.7-4.8"/></svg><span class="nav-label" data-i18n="grp_btn"></span><span id="grp-badge" class="badge" hidden></span></button>
     <button id="pl-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 12h12M4 18h8"/><path d="M19 15v6M16 18h6"/></svg><span class="nav-label" data-i18n="pl_btn"></span></button>
     <button id="copy-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg><span class="nav-label" data-i18n="copy_list"></span><span id="copy-badge" class="badge" hidden></span></button>
-    <button id="cinema-list-btn" type="button" class="nav-btn" data-i18n-label="cat_title" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/></svg><span class="nav-label" data-i18n="cat_title"></span></button>
     <button id="rep-btn" type="button" class="nav-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nav-label" data-i18n="rep_btn"></span></button>
     <span class="side-gap" aria-hidden="true"></span>
-    <div id="code-box" class="code-box" role="group" aria-labelledby="code-label" hidden>
-      <span id="code-label" class="nav-label code-label" data-i18n="catalog_code_current"></span>
-      <div class="code-row">
+    <button id="catalog-btn" type="button" class="nav-btn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg><span class="nav-label" data-i18n="catalog_btn"></span><span id="catalog-dot" class="dot" hidden></span></button>
+    <div id="code-box" class="code-box" role="group" aria-labelledby="code-label">
+      <div class="code-head">
+        <span id="code-label" class="nav-label code-label"></span>
+        <button id="code-set" type="button" class="code-refresh" data-i18n-label="code_settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
+      </div>
+      <div id="code-row" class="code-row" hidden>
         <svg class="code-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-bg" cx="12" cy="12" r="9"/><circle id="code-ring" class="ring-fg" cx="12" cy="12" r="9" transform="rotate(-90 12 12)"/></svg>
         <output id="code-number" dir="ltr" aria-live="off"></output>
         <button id="code-refresh" type="button" class="code-refresh" data-i18n-label="code_refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></button>
@@ -90,7 +93,6 @@
     </header>
     <div class="sheet-body">
       <section><h3 data-i18n="filter_status"></h3><div id="f-status" class="chips"></div></section>
-      <section><h3 data-i18n="filter_quality"></h3><div id="f-quality" class="chips"></div></section>
       <section><h3 data-i18n="filter_genres"></h3><div id="f-genres" class="chips"></div></section>
       <section><h3 data-i18n="filter_countries"></h3><div id="f-countries" class="chips"></div></section>
       <section><h3 data-i18n="filter_tags"></h3><div id="f-tags" class="chips"></div></section>
@@ -102,7 +104,7 @@
     </footer>
   </dialog>
 
-  <dialog id="guide-dlg" class="sheet" aria-labelledby="guide-title">
+  <!--AI-OFF <dialog id="guide-dlg" class="sheet" aria-labelledby="guide-title">
     <header class="sheet-head">
       <button id="ai-list-toggle" type="button" class="icon-btn ai-toggle" data-i18n-label="ai_toggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <h2 id="guide-title" data-i18n="guide_title"></h2>
@@ -122,7 +124,7 @@
         </form>
       </section>
     </div>
-  </dialog>
+  </dialog> AI-OFF-->
 
   <dialog id="grp-dlg" class="sheet" aria-labelledby="grp-title">
     <header class="sheet-head">
@@ -432,13 +434,6 @@
     </footer>
   </dialog>
 
-  <dialog id="cinema-list-dlg" class="sheet" aria-labelledby="cinema-list-title">
-    <header class="sheet-head">
-      <h2 id="cinema-list-title" data-i18n="cat_title"></h2>
-      <button id="cinema-list-x" type="button" class="icon-btn" data-i18n-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    </header>
-    <div id="cinema-list-body" class="sheet-body"></div>
-  </dialog>
 
   <dialog id="rep-dlg" class="sheet" aria-labelledby="rep-title">
     <header class="sheet-head">
@@ -447,6 +442,62 @@
     </header>
     <div id="rep-tabs" role="group" aria-labelledby="rep-title"></div>
     <div id="rep-body" class="sheet-body"></div>
+  </dialog>
+
+  <dialog id="catalog-dlg" class="sheet catalog-dlg" aria-labelledby="catalog-dlg-title">
+    <div class="sheet-form">
+      <header class="sheet-head">
+        <h2 id="catalog-dlg-title" data-i18n="phone_title"></h2>
+        <button id="catalog-dlg-x" type="button" class="icon-btn" data-i18n-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <div class="cat-switches">
+          <label class="cat-switch"><input id="phone-toggle" type="checkbox" role="switch"><span class="dot" id="phone-dot"></span><span class="cat-name" data-i18n="catalog_local"></span><span id="phone-state" class="cat-state"></span></label>
+          <label class="cat-switch"><input id="internet-toggle" type="checkbox" role="switch"><span class="dot" id="internet-dot"></span><span class="cat-name" data-i18n="catalog_internet"></span><span id="internet-state" class="cat-state"></span></label>
+        </div>
+        <div id="cat-pick" class="cat-pick" role="radiogroup" aria-label="QR" hidden>
+          <label><input type="radio" name="cat-which" value="local" checked><span data-i18n="catalog_pick_local"></span></label>
+          <label><input type="radio" name="cat-which" value="internet"><span data-i18n="catalog_pick_internet"></span></label>
+        </div>
+        <div id="phone-box" class="cat-qr" hidden>
+          <img id="cat-qr" alt="" width="220" height="220">
+          <div class="cat-link">
+            <a id="cat-url" class="phone-link" dir="ltr"></a>
+            <button id="cat-copy" type="button" class="icon-btn" data-i18n-label="catalog_copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg></button>
+          </div>
+          <p id="cat-code" class="cat-code" hidden><span data-i18n="catalog_code_current"></span> <output id="cat-code-n" dir="ltr"></output></p>
+        </div>
+        <p id="phone-note" class="help" role="status" hidden></p>
+        <p id="internet-note" class="help" role="status" hidden></p>
+      </div>
+      <footer class="sheet-foot">
+        <button id="catalog-dlg-close" type="button" class="btn" data-i18n="close"></button>
+      </footer>
+    </div>
+  </dialog>
+
+  <dialog id="code-dlg" class="sheet code-dlg" aria-labelledby="code-dlg-title">
+    <form id="code-form" class="sheet-form">
+      <header class="sheet-head">
+        <h2 id="code-dlg-title" data-i18n="catalog_code_title"></h2>
+        <button id="code-dlg-x" type="button" class="icon-btn" data-i18n-label="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <label class="catalog-code-toggle">
+          <input id="set-catalog-code" type="checkbox">
+          <span data-i18n="catalog_code_enable"></span>
+        </label>
+        <div id="catalog-code-options">
+          <label for="set-catalog-code-minutes" data-i18n="catalog_code_minutes"></label>
+          <input id="set-catalog-code-minutes" name="catalogCodeMinutes" type="number" min="1" max="1440" step="1" dir="ltr" required aria-describedby="catalog-code-help">
+          <p id="catalog-code-help" class="help" data-i18n="catalog_code_help"></p>
+        </div>
+      </div>
+      <footer class="sheet-foot">
+        <button id="code-dlg-cancel" type="button" class="btn" data-i18n="close"></button>
+        <button type="submit" class="btn primary" data-i18n="save"></button>
+      </footer>
+    </form>
   </dialog>
 
   <dialog id="settings-dlg" class="sheet" aria-labelledby="settings-title">
@@ -459,7 +510,6 @@
         <h3 class="set-h" data-i18n="set_g_source"></h3>
         <label for="set-key" data-i18n="settings_omdb_key"></label>
         <input id="set-key" type="password" autofocus dir="ltr" autocomplete="off">
-        <p class="help" data-i18n="settings_omdb_hint"></p>
         <label data-i18n="set_top"></label>
         <p id="top-status" class="help"></p>
         <div class="row"><button id="top-update" type="button" class="btn" data-i18n="top_update"></button></div>
@@ -473,15 +523,11 @@
         <input id="set-email" type="text" dir="ltr" autocomplete="off">
         <p class="help" data-i18n="translate_email_hint"></p>
         <label class="check"><input id="set-auto-translate" type="checkbox"><span data-i18n="settings_auto_translate"></span></label>
-        <p class="help" data-i18n="settings_auto_translate_hint"></p>
         <button id="translate-now" type="button" class="btn" data-i18n="translate_now"></button>
         <h3 class="set-h" data-i18n="set_g_copy"></h3>
         <label for="set-folder-name" data-i18n="set_folder_name"></label>
         <input id="set-folder-name" type="text" maxlength="80" dir="auto" autocomplete="off">
-        <p class="help" data-i18n="set_folder_name_hint"></p>
         <h3 class="set-h" data-i18n="set_g_invoice"></h3>
-        <label for="set-shop" data-i18n="price_shop"></label>
-        <input id="set-shop" type="text" maxlength="80" dir="auto" autocomplete="off">
         <p class="help" data-i18n="price_title"></p>
         <div class="price-fields">
           <label for="set-price-movie" data-i18n="price_per_movie"></label>
@@ -491,7 +537,6 @@
           <label for="set-price-episode" data-i18n="price_per_episode"></label>
           <input id="set-price-episode" type="number" min="0" step="any" inputmode="decimal" dir="ltr">
         </div>
-        <p class="help" data-i18n="price_hint"></p>
         <div class="calc">
           <h4 data-i18n="calc_title"></h4>
           <div class="price-fields">
@@ -504,14 +549,14 @@
           </div>
           <p id="calc-out" class="calc-out" role="status" aria-live="polite"></p>
         </div>
-        <h3 class="set-h" data-i18n="set_g_ai"></h3>
+        <!--AI-OFF <h3 class="set-h" data-i18n="set_g_ai"></h3>
         <label for="set-ai-url" data-i18n="settings_ai_url"></label>
         <input id="set-ai-url" type="text" dir="ltr" autocomplete="off" spellcheck="false" placeholder="https://api.openai.com/v1">
         <label for="set-ai-key" data-i18n="settings_ai_key"></label>
         <input id="set-ai-key" type="password" dir="ltr" autocomplete="off">
         <label for="set-ai-model" data-i18n="settings_ai_model"></label>
         <input id="set-ai-model" type="text" dir="ltr" autocomplete="off" spellcheck="false">
-        <p class="help" data-i18n="settings_ai_hint"></p>
+        <p class="help" data-i18n="settings_ai_hint"></p> AI-OFF-->
         <h3 class="set-h" data-i18n="set_g_backup"></h3>
         <div class="row">
           <button id="backup-export" type="button" class="btn" data-i18n="backup_export"></button>
@@ -520,13 +565,6 @@
         <p class="help" data-i18n="backup_hint"></p>
         <p id="backup-note" class="help" role="status" hidden></p>
         <h3 class="set-h" data-i18n="phone_title"></h3>
-        <div class="row"><button id="phone-toggle" type="button" class="btn"></button></div>
-        <p class="help" data-i18n="phone_hint"></p>
-        <div id="phone-box" class="phone-box" hidden>
-          <img id="phone-qr" alt="" width="160" height="160">
-          <a id="phone-url" class="phone-link" dir="ltr"></a>
-        </div>
-        <p id="phone-note" class="help" role="status" hidden></p>
         <details id="phone-help" class="phone-help" hidden>
           <summary data-i18n="phone_help_title"></summary>
           <ul class="help">
@@ -538,18 +576,6 @@
           <ul id="phone-alt" class="phone-alt" dir="ltr"></ul>
         </details>
         <fieldset class="catalog-code-settings">
-          <legend data-i18n="catalog_code_title"></legend>
-          <label class="catalog-code-toggle">
-            <input id="set-catalog-code" type="checkbox">
-            <span data-i18n="catalog_code_enable"></span>
-          </label>
-          <div id="catalog-code-options">
-            <label for="set-catalog-code-minutes" data-i18n="catalog_code_minutes"></label>
-            <input id="set-catalog-code-minutes" name="catalogCodeMinutes" type="number" min="1" max="1440" step="1" dir="ltr" required aria-describedby="catalog-code-help">
-            <p id="catalog-code-help" class="help" data-i18n="catalog_code_help"></p>
-          </div>
-        </fieldset>
-        <fieldset class="catalog-code-settings">
           <legend data-i18n="render_settings"></legend>
           <label for="render-token" data-i18n="render_token"></label>
           <input id="render-token" type="password" dir="ltr" autocomplete="off" spellcheck="false" maxlength="512" aria-describedby="render-token-help">
@@ -557,15 +583,6 @@
           <div class="row"><button id="render-save" type="button" class="btn" data-i18n="render_save_connect"></button></div>
           <p id="render-note" class="help" role="status" hidden></p>
         </fieldset>
-        <div id="internet-box" hidden>
-          <div class="row"><button id="internet-toggle" type="button" class="btn"></button></div>
-          <p class="help" data-i18n="internet_hint"></p>
-          <div id="internet-qr-box" class="phone-box" hidden>
-            <img id="internet-qr" alt="" width="160" height="160">
-            <a id="internet-url" class="phone-link" dir="ltr"></a>
-          </div>
-          <p id="internet-note" class="help" role="status" hidden></p>
-        </div>
       </div>
       <footer class="sheet-foot">
         <button id="settings-cancel" type="button" class="btn" data-i18n="close"></button>

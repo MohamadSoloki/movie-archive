@@ -11,10 +11,11 @@ const { createOmdb } = require('./core/omdb.js');
 const { createJikan } = require('./core/jikan.js');
 const { savePoster } = require('./core/posters.js');
 const { runQueue, fetchMissingPosters } = require('./core/pipeline.js');
+const { focusFolderWindow } = require('./core/explorer.js');
 const { buildTop250, saveTop250, top250Info } = require('./core/top250.js');
 const fs = require('node:fs');
 const fix = require('./core/fix.js');
-const { createTranslator, translateCached, pretranslate } = require('./core/translate.js');
+const { createTranslator, translateCached, readTranslation, pretranslate } = require('./core/translate.js');
 const { forgetSeasons, getCache, putCache, cached } = require('./core/cache.js');
 const { createSearch } = require('./core/search.js');
 const { lightOf, badgesOf } = require('./core/library.js');
@@ -30,7 +31,7 @@ const { verifyFiles } = require('./core/verify.js');
 const { createRate } = require('./core/rate.js');
 const { similarTo } = require('./core/similar.js');
 const playlists = require('./core/playlists.js');
-const { relatedTo, relatedMap, franchiseKey } = require('./core/related');
+const { relatedTo, relatedMap } = require('./core/related');
 const { seriesGaps } = require('./core/gaps.js');
 const { catalogByGenre, duplicates } = require('./core/reports.js');
 const { exportData, importData } = require('./core/backup.js');
@@ -40,8 +41,8 @@ const { diffWish, saveWish, unchangedReceipt } = require('./core/lists.js');
 const { episodesIn, episodeFilter } = require('./core/seasons.js');
 const { readSeriesFolder, countEpisodes, videosUnder } = require('./core/series-folder.js');
 const seasonCounts = require('./core/seasoncounts.js');
-const { askGuide, LIMIT: GUIDE_LIMIT } = require('./core/guide.js');
-const chats = require('./core/chats.js');
+//~ const { askGuide, LIMIT: GUIDE_LIMIT } = require('./core/guide.js');
+//~ const chats = require('./core/chats.js');
 const { extractMalId, parseLink } = require('./core/link.js');
 const { ProviderError } = require('./core/errors.js');
 // IPv4 addresses of this computer, best first: what a phone on the same Wi-Fi is most likely to reach.
@@ -104,7 +105,7 @@ const RECENT_COPY_MS = 30 * 60 * 1000;
 
 function createApi({
   db, userDataDir, fetch = globalThis.fetch, listDrives = defaultListDrives, listRemovable = defaultListRemovable, eject = defaultEject,
-  openPath = async () => '', openExternal = async () => {},
+  openPath = async () => '', openExternal = async () => {}, focusFolder = focusFolderWindow,
   updater = { check: async () => ({ state: 'dev' }), download: async () => ({ state: 'dev' }), install() {} },
   concurrency = 5, translatePause = 700, now = () => Date.now(), clock = () => Date.now(), version = '',
   qr = defaultQr, lanAddress = defaultLanAddress, tunnel = createRenderTunnel(),
@@ -156,6 +157,7 @@ function createApi({
   }
 
   // Opens a stored folder in the file manager. A file (one film inside a collection folder) opens the folder that holds it.
+  const opening = new Map(); // folder path → the open in progress
   async function openRel(serial, relPath) {
     const d = db.prepare('SELECT root, online FROM drives WHERE serial = ?').get(serial);
     // the stored online flag can be stale: the drive may have been unplugged since the last refresh
@@ -163,8 +165,16 @@ function createApi({
     let abs = path.join(d.root, relPath);
     if (!fs.existsSync(abs)) return { ok: false, error: 'missing' };
     if (fs.statSync(abs).isFile()) abs = path.dirname(abs);
-    // shell.openPath answers with an error text, or '' on success
-    return (await openPath(abs)) ? { ok: false, error: 'missing' } : { ok: true };
+    // one window per folder (owner request 2026-12-06): a folder Explorer already shows is brought to the front instead of opened again;
+    // clicks that arrive while the same folder is still being opened share that one answer
+    if (opening.has(abs)) return opening.get(abs);
+    const job = (async () => {
+      if (await focusFolder(abs)) return { ok: true };
+      // shell.openPath answers with an error text, or '' on success
+      return (await openPath(abs)) ? { ok: false, error: 'missing' } : { ok: true };
+    })();
+    opening.set(abs, job);
+    try { return await job; } finally { opening.delete(abs); }
   }
 
   async function fixLocation(target, link) {
@@ -582,6 +592,18 @@ function createApi({
     }
     return refs;
   }
+  // the automatic collection of the IMDb Top 250 (owner request 2026-12-06): rewritten from the ranking on every update; films are stored by
+  // imdb id, so the ones that are in the archive show up in rank order by themselves and the others are counted as missing
+  const TOP250_LISTS = [['movie', 'IMDb Top 250'], ['series', 'IMDb Top 250 Series']];
+  function syncTop250Playlist() {
+    for (const [kind, name] of TOP250_LISTS) {
+      const refs = db.prepare('SELECT imdb_id FROM top250 WHERE kind = ? ORDER BY rank').all(kind).map((r) => r.imdb_id);
+      if (!refs.length) continue;
+      const found = playlists.list(db).find((p) => p.name === name);
+      const id = found ? found.id : playlists.create(db, { name, note: 'خودکار: با هر به‌روزرسانی رتبه‌ها دوباره ساخته می‌شود.' }, now()).id;
+      if (id != null) playlists.setRefs(db, id, refs);
+    }
+  }
   function playlistView(id) {
     const refs = playlists.refsOf(db, id);
     const byRef = new Map();
@@ -762,36 +784,36 @@ function createApi({
     return { running: true, url: catalogUrl, urls, offline: !urls.length && catalogUrl.startsWith('http://127.0.0.1:'), qr: await qr(catalogUrl), internet: await internetInfo() };
   }
 
-  // The AI menu (owner only): the typed turns [{role, content}] go to a chat model that looks things up in the archive through one search tool.
-  // -> {ok, text, items, offTopic?} or {ok:false, error}
-  async function guideAnswer(turns) {
-    const names = (list) => list.slice(0, 40).map((x) => x.name);
-    const all = search.query({});
-    const num = (v) => { const n = parseFloat(v); return Number.isNaN(n) ? null : n; };
-    const archive = {
-      hints: { genres: names(all.genres), countries: names(all.countryCounts) },
-      search: (a) => {
-        const tab = ['movie', 'series', 'anime', 'animation'].includes(a.kind) ? a.kind : 'all';
-        const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 6) : []);
-        const sort = ['rating', 'year', 'name', 'added'].includes(a.sort) ? a.sort : 'rating';
-        const from = Number.isFinite(+a.year_from) ? +a.year_from : null;
-        const to = Number.isFinite(+a.year_to) ? +a.year_to : null;
-        const min = Number.isFinite(+a.min_rating) ? +a.min_rating : null;
-        const limit = Math.max(1, Math.min(GUIDE_LIMIT, Math.trunc(+a.limit) || 10));
-        return search.query({ query: typeof a.query === 'string' ? a.query.slice(0, 100) : '', tab, genres: list(a.genres), countries: list(a.countries), sort }).entries
-          .filter((e) => e.kind !== 'collection' && e.status === 'matched')
-          .filter((e) => (from == null || num(e.year) >= from) && (to == null || num(e.year) <= to) && (min == null || num(e.rating) >= min))
-          .slice(0, limit)
-          .map((e) => ({ key: e.key, title: e.title, persianName: e.persianName ?? undefined, year: e.year, kind: e.section ?? e.kind, genres: e.genreList, rating: e.rating,
-            director: e.director, runtime: e.runtime, countries: e.countryList, plot: e.plot ? String(e.plot).slice(0, 160) : undefined }));
-      },
-    };
-    const cfg = { baseUrl: getSetting(db, 'aiBaseUrl'), key: getSetting(db, 'aiKey'), model: getSetting(db, 'aiModel') };
-    const r = await askGuide({ cfg, history: turns, archive, fetch });
-    if (!r.ok) return r;
-    const items = r.keys.map((k) => search.find(k)).filter(Boolean).map(lightOf);
-    return { ok: true, text: r.text, items, ...(r.offTopic ? { offTopic: true } : {}) };
-  }
+  //~ // The AI menu (owner only): the typed turns [{role, content}] go to a chat model that looks things up in the archive through one search tool.
+  //~ // -> {ok, text, items, offTopic?} or {ok:false, error}
+  //~ async function guideAnswer(turns) {
+    //~ const names = (list) => list.slice(0, 40).map((x) => x.name);
+    //~ const all = search.query({});
+    //~ const num = (v) => { const n = parseFloat(v); return Number.isNaN(n) ? null : n; };
+    //~ const archive = {
+      //~ hints: { genres: names(all.genres), countries: names(all.countryCounts) },
+      //~ search: (a) => {
+        //~ const tab = ['movie', 'series', 'anime', 'animation'].includes(a.kind) ? a.kind : 'all';
+        //~ const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 6) : []);
+        //~ const sort = ['rating', 'year', 'name', 'added'].includes(a.sort) ? a.sort : 'rating';
+        //~ const from = Number.isFinite(+a.year_from) ? +a.year_from : null;
+        //~ const to = Number.isFinite(+a.year_to) ? +a.year_to : null;
+        //~ const min = Number.isFinite(+a.min_rating) ? +a.min_rating : null;
+        //~ const limit = Math.max(1, Math.min(GUIDE_LIMIT, Math.trunc(+a.limit) || 10));
+        //~ return search.query({ query: typeof a.query === 'string' ? a.query.slice(0, 100) : '', tab, genres: list(a.genres), countries: list(a.countries), sort }).entries
+          //~ .filter((e) => e.kind !== 'collection' && e.status === 'matched')
+          //~ .filter((e) => (from == null || num(e.year) >= from) && (to == null || num(e.year) <= to) && (min == null || num(e.rating) >= min))
+          //~ .slice(0, limit)
+          //~ .map((e) => ({ key: e.key, title: e.title, persianName: e.persianName ?? undefined, year: e.year, kind: e.section ?? e.kind, genres: e.genreList, rating: e.rating,
+            //~ director: e.director, runtime: e.runtime, countries: e.countryList, plot: e.plot ? String(e.plot).slice(0, 160) : undefined }));
+      //~ },
+    //~ };
+    //~ const cfg = { baseUrl: getSetting(db, 'aiBaseUrl'), key: getSetting(db, 'aiKey'), model: getSetting(db, 'aiModel') };
+    //~ const r = await askGuide({ cfg, history: turns, archive, fetch });
+    //~ if (!r.ok) return r;
+    //~ const items = r.keys.map((k) => search.find(k)).filter(Boolean).map(lightOf);
+    //~ return { ok: true, text: r.text, items, ...(r.offTopic ? { offTopic: true } : {}) };
+  //~ }
 
   return {
     async getSettings() {
@@ -971,6 +993,7 @@ function createApi({
       top250Busy = true;
       try {
         saveTop250(db, await buildTop250({ fetch, onProgress }), now());
+        syncTop250Playlist();
         search.invalidate();
         return { ok: true, ...top250Info(db) };
       } catch (e) { return { ok: false, error: e.kind || 'network', detail: e.message }; } finally { top250Busy = false; }
@@ -992,33 +1015,33 @@ function createApi({
         WHERE title_id = ? AND season > 0 AND number > 0 GROUP BY season ORDER BY season`).all(entry.titleId);
       return { ...entry, episodeCounts };
     },
-    // AI menu chats (owner only): each chat keeps its own messages; film cards are stored as keys and looked up again here
-    async getChats() { return chats.list(db); },
-    async createChat() { return chats.create(db, now()); },
-    async getChat(id) {
-      const c = chats.get(db, id);
-      if (!c) return { ok: false, error: 'unknown' };
-      const messages = c.messages.map((m) => ({ role: m.role, status: m.status, content: m.content, items: m.keys.map((k) => search.find(k)).filter(Boolean).map(lightOf) }));
-      return { ok: true, chat: c.chat, messages };
-    },
-    async renameChat(id, title) { return chats.rename(db, id, title); },
-    async deleteChat(id) { return chats.remove(db, id); },
-    // one question in a chat: saved, answered from the last 10 turns of THAT chat, the answer (or the error) saved too
-    // -> {ok:true, message:{role, status, content, items}} (status ok|offtopic|error; an error message holds the error kind in content)
-    async askChat(id, text) {
-      if (!chats.exists(db, id)) return { ok: false, error: 'unknown' };
-      const q = String(text ?? '').trim().slice(0, 1000);
-      if (!q) return { ok: false, error: 'empty' };
-      chats.addMessage(db, id, { role: 'user', content: q }, now());
-      let r;
-      try { r = await guideAnswer(chats.historyOf(db, id)); } catch { r = { ok: false, error: 'network' }; }
-      const reply = r.ok
-        ? { role: 'assistant', status: r.offTopic ? 'offtopic' : 'ok', content: r.offTopic ? '' : r.text, items: r.items }
-        : { role: 'assistant', status: 'error', content: r.error, items: [] };
-      // the chat may have been deleted while the model was thinking
-      if (chats.exists(db, id)) chats.addMessage(db, id, { ...reply, keys: reply.items.map((e) => e.key) }, now());
-      return { ok: true, message: reply };
-    },
+    //~ // AI menu chats (owner only): each chat keeps its own messages; film cards are stored as keys and looked up again here
+    //~ async getChats() { return chats.list(db); },
+    //~ async createChat() { return chats.create(db, now()); },
+    //~ async getChat(id) {
+      //~ const c = chats.get(db, id);
+      //~ if (!c) return { ok: false, error: 'unknown' };
+      //~ const messages = c.messages.map((m) => ({ role: m.role, status: m.status, content: m.content, items: m.keys.map((k) => search.find(k)).filter(Boolean).map(lightOf) }));
+      //~ return { ok: true, chat: c.chat, messages };
+    //~ },
+    //~ async renameChat(id, title) { return chats.rename(db, id, title); },
+    //~ async deleteChat(id) { return chats.remove(db, id); },
+    //~ // one question in a chat: saved, answered from the last 10 turns of THAT chat, the answer (or the error) saved too
+    //~ // -> {ok:true, message:{role, status, content, items}} (status ok|offtopic|error; an error message holds the error kind in content)
+    //~ async askChat(id, text) {
+      //~ if (!chats.exists(db, id)) return { ok: false, error: 'unknown' };
+      //~ const q = String(text ?? '').trim().slice(0, 1000);
+      //~ if (!q) return { ok: false, error: 'empty' };
+      //~ chats.addMessage(db, id, { role: 'user', content: q }, now());
+      //~ let r;
+      //~ try { r = await guideAnswer(chats.historyOf(db, id)); } catch { r = { ok: false, error: 'network' }; }
+      //~ const reply = r.ok
+        //~ ? { role: 'assistant', status: r.offTopic ? 'offtopic' : 'ok', content: r.offTopic ? '' : r.text, items: r.items }
+        //~ : { role: 'assistant', status: 'error', content: r.error, items: [] };
+      //~ // the chat may have been deleted while the model was thinking
+      //~ if (chats.exists(db, id)) chats.addMessage(db, id, { ...reply, keys: reply.items.map((e) => e.key) }, now());
+      //~ return { ok: true, message: reply };
+    //~ },
     // films of the archive that resemble this one, with why (genre, director, actors, country, tags)
     // the same series or franchise (by name, or the same owner folder), oldest first; shown before the similar list
     async getRelated(key) {
@@ -1160,10 +1183,8 @@ function createApi({
     async getCustomers() {
       return orders.customers(db);
     },
-    // money: what is still owed, payments that come later, and income / demand over the last N days (no N: everything)
-    async getDebtors() { return orders.debtors(db); },
+    // money: payments that come later, and income / demand over the last N days (no N: everything)
     async payOrder(id, amount) { return orders.payOrder(db, id, amount); },
-    async setOrderPaid(id, amount) { return orders.setPaid(db, id, amount); },
     async getSales({ days = 0 } = {}) {
       const n = Number(days);
       return orders.salesReport(db, { since: n > 0 ? now() - n * 86400000 : 0 });
@@ -1362,16 +1383,6 @@ function createApi({
       if (e) for (const r of playlistRefs([key])) playlists.removeRef(db, id, r);
       return { ok: true };
     },
-    // a collection named after the film, holding it and the other films of its series, oldest first
-    async createPlaylistFromRelated(key) {
-      const e = search.find(key);
-      if (!e || e.kind === 'collection' || e.titleId == null) return { ok: false, error: 'unknown' };
-      const same = [e, ...relatedTo(e, search.query({}).entries)].sort((a, b) => (/\d{4}/.exec(a.year)?.[0] ?? 9999) - (/\d{4}/.exec(b.year)?.[0] ?? 9999));
-      const made = playlists.create(db, { name: franchiseKey(e.title).replace(/(^|\s)\S/g, (c) => c.toUpperCase()) || e.title, note: '' }, now());
-      if (!made.ok) return made;
-      playlists.setRefs(db, made.id, playlistRefs(same.map((x) => x.key)));
-      return made;
-    },
     // "Remove" from the archive view: only the app forgets to show it, the folder on the disk is never touched and a rescan keeps it hidden
     async hideEntry(key) {
       const e = search.find(key);
@@ -1392,16 +1403,14 @@ function createApi({
       search.invalidate();
       return { ok: true, count };
     },
-    async getHidden() {
-      return db.prepare(`SELECT l.id, l.rel_path AS relPath, COALESCE(d.label, l.drive_serial) AS driveLabel, COALESCE(t.title, l.parsed_title, l.folder_name) AS title
-        FROM locations l LEFT JOIN drives d ON d.serial = l.drive_serial LEFT JOIN titles t ON t.id = l.title_id
-        WHERE l.hidden = 1 ORDER BY title COLLATE NOCASE`).all().map((r) => ({ ...r }));
-    },
-    async unhide(id) {
-      const r = db.prepare('UPDATE locations SET hidden = 0 WHERE id = ? AND hidden = 1').run(id);
-      if (!r.changes) return { ok: false, error: 'unknown' };
+    // "Remove" on a folder-review row: hides the row's folders (same as hideEntry); the disk is never touched, restore in Settings or by adding the folder again
+    async hideLocations(ids) {
+      let count = 0;
+      for (const id of (Array.isArray(ids) ? ids : []).slice(0, 500)) {
+        if (Number.isInteger(id)) count += db.prepare('UPDATE locations SET hidden = 1 WHERE id = ? AND hidden = 0').run(id).changes;
+      }
       search.invalidate();
-      return { ok: true };
+      return { ok: count > 0, count, ...(count ? {} : { error: 'unknown' }) };
     },
     // dub / sub set by hand on every folder of the entry (a collection: of every film in it). value true/false, or null = automatic again
     async setQualityMark(key, flag, value) {
@@ -1509,8 +1518,6 @@ function createApi({
       const added = add.length ? await live.track(live.add(add, picks)) : 0;
       return { ok: true, added, removed, kept };
     },
-    // see seasonsOf
-    async getSeasons(key) { return seasonsOf(key); },
     // the same customer? (name compared the way the order history does)
     async customerKey(name) { return orders.customerKey(String(name ?? '')); },
     // what a customer's new selection changes in the list already made for them
@@ -1575,14 +1582,6 @@ function createApi({
       const canAir = !!e && (e.kind === 'series' || e.type === 'anime') && !ended;
       return { canAir, ended, reminder: calendar.forKey(key) };
     },
-    async getEpisodes(titleId) {
-      const seasons = new Map();
-      for (const e of db.prepare('SELECT season, number, name, released, rating, plot FROM episodes WHERE title_id = ? ORDER BY season, number').all(titleId)) {
-        if (!seasons.has(e.season)) seasons.set(e.season, { season: e.season, episodes: [] });
-        seasons.get(e.season).episodes.push({ number: e.number, name: e.name, released: e.released, rating: e.rating, plot: e.plot || null });
-      }
-      return [...seasons.values()];
-    },
     // translates stored plots in the background; the renderer starts it on launch and from the settings
     async startPretranslate(onProgress = () => {}) {
       if (translating) return { ok: false, error: 'busy' };
@@ -1599,6 +1598,12 @@ function createApi({
     },
     async stopPretranslate() {
       translating?.abort();
+    },
+    // Hover preview of a card: the plot as it is stored (no network; a translation only if one is already stored). `null` = nothing to show.
+    async getPlotPreview(key) {
+      const e = typeof key === 'string' ? search.find(key) : null;
+      if (!e || !e.plot) return null;
+      return { plot: e.plot, plotFa: e.plotFa || null, translated: e.plotFa ? null : readTranslation(db, e.plot) };
     },
     async translate(text) {
       try {
@@ -1708,10 +1713,6 @@ function createApi({
       if (!Number.isFinite(version)) return { ok: false };
       db.prepare('UPDATE wishes SET applied = ? WHERE id = ? AND COALESCE(updated, created) = ?').run(version, id, version);
       db.prepare('DELETE FROM wishes WHERE applied IS NOT NULL AND COALESCE(updated, created) < ?').run(now() - 14 * 86400000);
-      return { ok: true };
-    },
-    async removeWish(id) {
-      db.prepare('DELETE FROM wishes WHERE id = ?').run(id);
       return { ok: true };
     },
     posterPath(file) {

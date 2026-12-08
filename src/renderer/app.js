@@ -2,7 +2,7 @@
 (() => {
   const api = window.api;
   const $ = (id) => document.getElementById(id);
-  const state = { lang: 'fa', entries: [], selected: null, cart: new Map(), lists: [], listId: null, copies: [], reports: {}, selecting: false, picked: new Set(), copyDest: '', copyPlan: null, copying: false, activeCopyListId: null, delivered: {}, removable: [], query: '', shown: 0, tab: 'all', genres: [], genreCounts: [], tags: [], tagCounts: [], countries: [], countryCounts: [], knownTags: [], attention: [], attentionCounts: { ok: 0, guess: 0, problem: 0 }, quality: [], qualityCounts: {}, sort: 'name', rootCount: 0, copyFolder: '' };
+  const state = { lang: 'fa', entries: [], selected: null, cart: new Map(), lists: [], listId: null, copies: [], reports: {}, selecting: false, picked: new Set(), copyDest: '', copyPlan: null, copying: false, activeCopyListId: null, delivered: {}, removable: [], query: '', shown: 0, tab: 'all', genres: [], genreCounts: [], tags: [], tagCounts: [], countries: [], countryCounts: [], knownTags: [], attention: [], attentionCounts: { ok: 0, guess: 0, problem: 0 }, sort: 'name', rootCount: 0, copyFolder: '' };
   const t = (key, vars) => window.i18n.t(state.lang, key, vars);
   const genreName = (g) => window.i18n.genreLabel(state.lang, g);
   const countryName = (g) => window.i18n.countryLabel(state.lang, g);
@@ -67,6 +67,7 @@
       case 'network': return t('err_network');
       case 'no_drive': return t('err_no_drive');
       case 'drive_root': return t('err_drive_root');
+      case 'is_root': return t('err_is_root');
       case 'not_folder': return t('err_not_folder');
       case 'not_media': return t('err_not_media');
       case 'offline': return t('err_open_offline');
@@ -132,14 +133,8 @@
     return refresh();
   }
 
-  const QUALITY = ['dub', 'sub', 'hardsub', 'hd', '4k'];
-  function toggleQuality(f) {
-    state.quality = state.quality.includes(f) ? state.quality.filter((x) => x !== f) : [...state.quality, f];
-    return refresh();
-  }
-
   function clearFilters() {
-    state.genres = []; state.attention = []; state.tags = []; state.countries = []; state.quality = [];
+    state.genres = []; state.attention = []; state.tags = []; state.countries = [];
     return refresh();
   }
 
@@ -156,12 +151,11 @@
     const pills = [
       ...state.attention.map((a) => h('button', { type: 'button', class: 'pill', onclick: () => toggleAttention(a) },
         dot(DOT_CLASS[a], t(STATES.find((s) => s[0] === a)[1])), t(STATES.find((s) => s[0] === a)[1]), ' ×')),
-      ...state.quality.map((f) => h('button', { type: 'button', class: 'pill', onclick: () => toggleQuality(f) }, `${t(`q_${f}`)} ×`)),
       ...state.countries.map((g) => h('button', { type: 'button', class: 'pill', onclick: () => toggleCountry(g) }, `${countryName(g)} ×`)),
       ...state.tags.map((g) => h('button', { type: 'button', class: 'pill mine', onclick: () => toggleTag(g) }, icon('tag'), `${g} ×`)),
       ...state.genres.map((g) => h('button', { type: 'button', class: 'pill', onclick: () => toggleGenre(g) }, `${genreName(g)} ×`)),
     ];
-    const n = state.genres.length + state.attention.length + state.tags.length + state.countries.length + state.quality.length;
+    const n = state.genres.length + state.attention.length + state.tags.length + state.countries.length;
     $('filter-badge').hidden = !n;
     $('filter-badge').textContent = String(n);
     $('active').replaceChildren(...pills);
@@ -171,8 +165,6 @@
   function renderSheet() {
     $('f-status').replaceChildren(...STATES.map(([key, label]) =>
       chip(t(label), state.attentionCounts[key], state.attention.includes(key), () => toggleAttention(key), dot(DOT_CLASS[key], ''))));
-    $('f-quality').replaceChildren(...QUALITY.map((f) =>
-      chip(t(`q_${f}`), state.qualityCounts[f] ?? 0, state.quality.includes(f), () => toggleQuality(f))));
     // a selected genre stays visible even when the current tab has none of it, so it can be switched off
     const shown = [...state.genreCounts];
     for (const g of state.genres) if (!shown.some((c) => sameGenre(c.name, g))) shown.push({ name: g, count: 0 });
@@ -193,7 +185,7 @@
       type: 'button', 'aria-pressed': String(state.sort === s), onclick: () => { state.sort = s; refresh(); },
     }, t(`sort_${s}`))));
     $('filter-show').textContent = t('filter_show', { n: state.entries.length });
-    $('filter-clear').disabled = !(state.genres.length || state.attention.length || state.tags.length || state.countries.length || state.quality.length);
+    $('filter-clear').disabled = !(state.genres.length || state.attention.length || state.tags.length || state.countries.length);
   }
 
   function renderFilters() {
@@ -232,6 +224,7 @@
   }
 
   const frame = (e, ...over) => h('span', { class: 'frame' }, posterEl(e), ...over);
+  const topText = (e) => t(e.kind === 'series' ? 'top_award_series' : 'top_award', { n: e.top250 }); // «رتبه N از 250 فیلم/سریال برتر تاریخ»
   const rateChip = (r) => h('span', { class: 'rate', dir: 'ltr' }, icon('star'), String(r));
 
   // The dot beside a name: none when the film is verified, yellow when it was guessed, red when it needs attention.
@@ -269,149 +262,149 @@
     },
     frame(e,
       e.rating || marks.length ? h('span', { class: 'chips' }, e.rating ? rateChip(e.rating) : null, ...marks) : null,
-      e.top250 ? h('span', { class: 'rank-chip', dir: 'ltr', title: t('top_award', { n: e.top250 }) }, `#${e.top250}`) : null, // IMDb Top 250 rank: top-right corner, facing the rating
+      e.top250 ? h('span', { class: 'rank-chip', dir: 'ltr', title: topText(e) }, `#${e.top250}`) : null, // IMDb Top 250 rank: top-right corner, facing the rating
       inCart(e.key) ? h('span', { class: 'cart-mark' }, icon('check')) : null,
       state.picked.has(e.key) ? h('span', { class: 'pick-mark' }, icon('check')) : null,
       e.kind === 'collection' ? h('span', { class: 'stack' }, icon('layers'), t('collection_n', { n: e.members })) : null),
     h('span', { class: 'info' },
-      h('span', { class: 'title-row' }, dotOf(e), h('span', { class: 'name', dir: 'auto' }, shownTitle(e)), e.attention === 'guess' ? confirmTick(e) : null),
+      h('span', { class: 'title-row' }, dotOf(e), h('span', { class: 'name', dir: 'auto' }, e.year ? `${shownTitle(e)} ${e.year}` : shownTitle(e)), e.attention === 'guess' ? confirmTick(e) : null), // the year is part of the name: no separate line
       e.attention === 'guess' && e.folder ? h('span', { class: 'guess-from', dir: 'auto', title: e.folder }, t('guess_folder', { name: e.folder })) : null,
-      e.year || genres.length || mine.length ? h('span', { class: 'meta' }, e.year ? h('span', { class: 'year' }, String(e.year)) : null, ...mine, ...genres) : null));
+      genres.length || mine.length ? h('span', { class: 'meta' }, ...mine, ...genres) : null));
   }
 
-  // ---- AI menu: saved chats, each with its own messages; the model answers from the archive only ----
-  let aiChats = []; // [{id, title, updated}] newest first
-  let aiId = null; // the open chat; null = a new chat that is not saved until the first question
-  let aiMsgs = []; // messages of the open chat: {role, status: ok|offtopic|error, content, items}
-  let aiReady = false;
-  const aiBusy = new Set(); // chats that wait for an answer (the owner may switch chats meanwhile)
-  const aiDay = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
-  function aiGroup(updated) {
-    const days = Math.round((aiDay(Date.now()) - aiDay(updated)) / 86400000);
-    return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days <= 7 ? 'week' : 'older';
-  }
-  function aiText(m) {
-    return m.status === 'error' ? t(`guide_err_${m.content}`) : m.status === 'offtopic' ? t('guide_offtopic') : m.content;
-  }
-  function paintGuide() {
-    const log = $('guide-log');
-    const rows = aiMsgs.map((m) => h('div', { class: `guide-msg ${m.role === 'user' ? 'me' : 'bot'}${m.status === 'error' ? ' bad' : ''}` },
-      h('p', { dir: 'auto' }, aiText(m)),
-      m.items?.length ? h('div', { class: 'guide-cards' }, m.items.map((e) => h('button', {
-        type: 'button', class: 'chip', onclick: () => { $('guide-dlg').close(); select(e.key); },
-      }, shownTitle(e), e.year ? ` (${e.year})` : ''))) : null));
-    if (aiId !== null && aiBusy.has(aiId)) rows.push(h('div', { class: 'guide-msg bot' }, h('p', { dir: 'auto' }, t('guide_thinking'))));
-    log.replaceChildren(...rows);
-    log.scrollTop = log.scrollHeight;
-    $('guide-send').disabled = !aiReady || (aiId !== null && aiBusy.has(aiId));
-    $('guide-input').disabled = !aiReady;
-  }
-  function startRename(chat, nameEl) {
-    const input = h('input', { type: 'text', class: 'ai-rename', maxlength: '60', dir: 'auto', 'aria-label': t('ai_rename'), value: chat.title });
-    let done = false;
-    const finish = async (save) => {
-      if (done) return;
-      done = true;
-      const title = input.value.trim();
-      if (save && title && title !== chat.title) await api.renameChat(chat.id, title);
-      await refreshChats();
-    };
-    input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); finish(true); } else if (ev.key === 'Escape') { ev.stopPropagation(); finish(false); } });
-    input.addEventListener('blur', () => finish(true));
-    nameEl.replaceWith(input);
-    input.focus();
-    input.select();
-  }
-  async function deleteChat(chat) {
-    if (!await askDialog(t('ai_delete_title'), t('ai_delete_text', { title: chat.title || t('ai_untitled') }), t('ai_delete'), t('ai_cancel'))) return;
-    await api.deleteChat(chat.id);
-    aiBusy.delete(chat.id);
-    if (aiId === chat.id) { aiId = null; aiMsgs = []; }
-    await refreshChats();
-    paintGuide();
-  }
-  function paintChats() {
-    const box = $('ai-chats');
-    const kids = [];
-    let group = null;
-    for (const c of aiChats) {
-      const g = aiGroup(c.updated);
-      if (g !== group) { group = g; kids.push(h('h3', { class: 'ai-group' }, t(`ai_g_${g}`))); }
-      const name = h('span', { class: 'ai-name', dir: 'auto' }, c.title || t('ai_untitled'));
-      kids.push(h('div', { class: `ai-chat${c.id === aiId ? ' on' : ''}` },
-        h('button', { type: 'button', class: 'ai-pick', 'aria-current': c.id === aiId ? 'true' : null, onclick: () => openChat(c.id) }, name),
-        h('button', { type: 'button', class: 'icon-btn ai-act', 'aria-label': t('ai_rename'), title: t('ai_rename'), onclick: () => startRename(c, name) }, icon('edit')),
-        h('button', { type: 'button', class: 'icon-btn ai-act', 'aria-label': t('ai_delete'), title: t('ai_delete'), onclick: () => deleteChat(c) }, icon('trash'))));
-    }
-    box.replaceChildren(...kids);
-  }
-  async function refreshChats() {
-    aiChats = await api.getChats();
-    if (aiId !== null && !aiChats.some((c) => c.id === aiId)) { aiId = null; aiMsgs = []; }
-    paintChats();
-    paintGuide();
-  }
-  async function openChat(id) {
-    $('ai-wrap').classList.remove('list-open');
-    aiId = id;
-    aiMsgs = [];
-    paintChats();
-    paintGuide();
-    const r = await api.getChat(id);
-    if (aiId !== id) return; // the owner already opened another chat
-    aiMsgs = r.ok ? r.messages : [];
-    paintGuide();
-    $('guide-input').focus();
-  }
-  function newChat() {
-    $('ai-wrap').classList.remove('list-open');
-    aiId = null;
-    aiMsgs = [];
-    paintChats();
-    paintGuide();
-    $('guide-input').focus();
-  }
-  async function openGuide() {
-    const s = await api.getSettings();
-    aiReady = !!(s.aiBaseUrl && s.aiModel);
-    $('guide-hint').textContent = t(aiReady ? 'guide_hint' : 'guide_not_configured');
-    if (!$('guide-dlg').open) $('guide-dlg').showModal();
-    await refreshChats();
-    if (aiId !== null) { const r = await api.getChat(aiId); aiMsgs = r.ok ? r.messages : []; paintGuide(); }
-    if (aiReady) $('guide-input').focus();
-  }
-  $('guide-btn').addEventListener('click', openGuide);
-  $('guide-x').addEventListener('click', () => $('guide-dlg').close());
-  $('guide-new').addEventListener('click', newChat);
-  $('ai-list-toggle').addEventListener('click', () => $('ai-wrap').classList.toggle('list-open'));
-  $('guide-form').addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    const text = $('guide-input').value.trim();
-    if (!text || $('guide-send').disabled) return;
-    $('guide-input').value = '';
-    let id = aiId;
-    if (id === null) {
-      id = (await api.createChat()).id;
-      aiId = id;
-      aiChats.unshift({ id, title: text.slice(0, 60), updated: Date.now() }); // shown at once; the saved list replaces it below
-    }
-    aiMsgs.push({ role: 'user', status: 'ok', content: text, items: [] });
-    aiBusy.add(id);
-    paintChats();
-    paintGuide();
-    let r;
-    try { r = await api.askChat(id, text); } catch { r = { ok: false, error: 'network' }; }
-    aiBusy.delete(id);
-    await refreshChats();
-    if (aiId !== id) return;
-    // the saved chat is the truth (the owner may have left and come back while the model was thinking); a failed call was not saved
-    const c = await api.getChat(id);
-    if (aiId !== id) return;
-    aiMsgs = c.ok ? c.messages : aiMsgs;
-    if (!r.ok) aiMsgs = [...aiMsgs, { role: 'assistant', status: 'error', content: r.error, items: [] }];
-    paintGuide();
-    $('guide-input').focus();
-  });
+  //~ // ---- AI menu: saved chats, each with its own messages; the model answers from the archive only ----
+  //~ let aiChats = []; // [{id, title, updated}] newest first
+  //~ let aiId = null; // the open chat; null = a new chat that is not saved until the first question
+  //~ let aiMsgs = []; // messages of the open chat: {role, status: ok|offtopic|error, content, items}
+  //~ let aiReady = false;
+  //~ const aiBusy = new Set(); // chats that wait for an answer (the owner may switch chats meanwhile)
+  //~ const aiDay = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  //~ function aiGroup(updated) {
+    //~ const days = Math.round((aiDay(Date.now()) - aiDay(updated)) / 86400000);
+    //~ return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days <= 7 ? 'week' : 'older';
+  //~ }
+  //~ function aiText(m) {
+    //~ return m.status === 'error' ? t(`guide_err_${m.content}`) : m.status === 'offtopic' ? t('guide_offtopic') : m.content;
+  //~ }
+  //~ function paintGuide() {
+    //~ const log = $('guide-log');
+    //~ const rows = aiMsgs.map((m) => h('div', { class: `guide-msg ${m.role === 'user' ? 'me' : 'bot'}${m.status === 'error' ? ' bad' : ''}` },
+      //~ h('p', { dir: 'auto' }, aiText(m)),
+      //~ m.items?.length ? h('div', { class: 'guide-cards' }, m.items.map((e) => h('button', {
+        //~ type: 'button', class: 'chip', onclick: () => { $('guide-dlg').close(); select(e.key); },
+      //~ }, shownTitle(e), e.year ? ` (${e.year})` : ''))) : null));
+    //~ if (aiId !== null && aiBusy.has(aiId)) rows.push(h('div', { class: 'guide-msg bot' }, h('p', { dir: 'auto' }, t('guide_thinking'))));
+    //~ log.replaceChildren(...rows);
+    //~ log.scrollTop = log.scrollHeight;
+    //~ $('guide-send').disabled = !aiReady || (aiId !== null && aiBusy.has(aiId));
+    //~ $('guide-input').disabled = !aiReady;
+  //~ }
+  //~ function startRename(chat, nameEl) {
+    //~ const input = h('input', { type: 'text', class: 'ai-rename', maxlength: '60', dir: 'auto', 'aria-label': t('ai_rename'), value: chat.title });
+    //~ let done = false;
+    //~ const finish = async (save) => {
+      //~ if (done) return;
+      //~ done = true;
+      //~ const title = input.value.trim();
+      //~ if (save && title && title !== chat.title) await api.renameChat(chat.id, title);
+      //~ await refreshChats();
+    //~ };
+    //~ input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); finish(true); } else if (ev.key === 'Escape') { ev.stopPropagation(); finish(false); } });
+    //~ input.addEventListener('blur', () => finish(true));
+    //~ nameEl.replaceWith(input);
+    //~ input.focus();
+    //~ input.select();
+  //~ }
+  //~ async function deleteChat(chat) {
+    //~ if (!await askDialog(t('ai_delete_title'), t('ai_delete_text', { title: chat.title || t('ai_untitled') }), t('ai_delete'), t('ai_cancel'))) return;
+    //~ await api.deleteChat(chat.id);
+    //~ aiBusy.delete(chat.id);
+    //~ if (aiId === chat.id) { aiId = null; aiMsgs = []; }
+    //~ await refreshChats();
+    //~ paintGuide();
+  //~ }
+  //~ function paintChats() {
+    //~ const box = $('ai-chats');
+    //~ const kids = [];
+    //~ let group = null;
+    //~ for (const c of aiChats) {
+      //~ const g = aiGroup(c.updated);
+      //~ if (g !== group) { group = g; kids.push(h('h3', { class: 'ai-group' }, t(`ai_g_${g}`))); }
+      //~ const name = h('span', { class: 'ai-name', dir: 'auto' }, c.title || t('ai_untitled'));
+      //~ kids.push(h('div', { class: `ai-chat${c.id === aiId ? ' on' : ''}` },
+        //~ h('button', { type: 'button', class: 'ai-pick', 'aria-current': c.id === aiId ? 'true' : null, onclick: () => openChat(c.id) }, name),
+        //~ h('button', { type: 'button', class: 'icon-btn ai-act', 'aria-label': t('ai_rename'), title: t('ai_rename'), onclick: () => startRename(c, name) }, icon('edit')),
+        //~ h('button', { type: 'button', class: 'icon-btn ai-act', 'aria-label': t('ai_delete'), title: t('ai_delete'), onclick: () => deleteChat(c) }, icon('trash'))));
+    //~ }
+    //~ box.replaceChildren(...kids);
+  //~ }
+  //~ async function refreshChats() {
+    //~ aiChats = await api.getChats();
+    //~ if (aiId !== null && !aiChats.some((c) => c.id === aiId)) { aiId = null; aiMsgs = []; }
+    //~ paintChats();
+    //~ paintGuide();
+  //~ }
+  //~ async function openChat(id) {
+    //~ $('ai-wrap').classList.remove('list-open');
+    //~ aiId = id;
+    //~ aiMsgs = [];
+    //~ paintChats();
+    //~ paintGuide();
+    //~ const r = await api.getChat(id);
+    //~ if (aiId !== id) return; // the owner already opened another chat
+    //~ aiMsgs = r.ok ? r.messages : [];
+    //~ paintGuide();
+    //~ $('guide-input').focus();
+  //~ }
+  //~ function newChat() {
+    //~ $('ai-wrap').classList.remove('list-open');
+    //~ aiId = null;
+    //~ aiMsgs = [];
+    //~ paintChats();
+    //~ paintGuide();
+    //~ $('guide-input').focus();
+  //~ }
+  //~ async function openGuide() {
+    //~ const s = await api.getSettings();
+    //~ aiReady = !!(s.aiBaseUrl && s.aiModel);
+    //~ $('guide-hint').textContent = t(aiReady ? 'guide_hint' : 'guide_not_configured');
+    //~ if (!$('guide-dlg').open) $('guide-dlg').showModal();
+    //~ await refreshChats();
+    //~ if (aiId !== null) { const r = await api.getChat(aiId); aiMsgs = r.ok ? r.messages : []; paintGuide(); }
+    //~ if (aiReady) $('guide-input').focus();
+  //~ }
+  //~ $('guide-btn').addEventListener('click', openGuide);
+  //~ $('guide-x').addEventListener('click', () => $('guide-dlg').close());
+  //~ $('guide-new').addEventListener('click', newChat);
+  //~ $('ai-list-toggle').addEventListener('click', () => $('ai-wrap').classList.toggle('list-open'));
+  //~ $('guide-form').addEventListener('submit', async (ev) => {
+    //~ ev.preventDefault();
+    //~ const text = $('guide-input').value.trim();
+    //~ if (!text || $('guide-send').disabled) return;
+    //~ $('guide-input').value = '';
+    //~ let id = aiId;
+    //~ if (id === null) {
+      //~ id = (await api.createChat()).id;
+      //~ aiId = id;
+      //~ aiChats.unshift({ id, title: text.slice(0, 60), updated: Date.now() }); // shown at once; the saved list replaces it below
+    //~ }
+    //~ aiMsgs.push({ role: 'user', status: 'ok', content: text, items: [] });
+    //~ aiBusy.add(id);
+    //~ paintChats();
+    //~ paintGuide();
+    //~ let r;
+    //~ try { r = await api.askChat(id, text); } catch { r = { ok: false, error: 'network' }; }
+    //~ aiBusy.delete(id);
+    //~ await refreshChats();
+    //~ if (aiId !== id) return;
+    //~ // the saved chat is the truth (the owner may have left and come back while the model was thinking); a failed call was not saved
+    //~ const c = await api.getChat(id);
+    //~ if (aiId !== id) return;
+    //~ aiMsgs = c.ok ? c.messages : aiMsgs;
+    //~ if (!r.ok) aiMsgs = [...aiMsgs, { role: 'assistant', status: 'error', content: r.error, items: [] }];
+    //~ paintGuide();
+    //~ $('guide-input').focus();
+  //~ });
 
   // ---- folder review: a folder that holds several titles waits here until every title is verified, then it becomes a collection ----
   let groups = []; // [{key, title, rows:[{key,title,year,kind,section,attention,reason,posterFile,titleId,locationIds,folderName,seasons}], ok, total}]
@@ -420,6 +413,7 @@
     const before = new Set(groups.map((g) => g.key));
     groups = await api.getFolderReviews();
     const now = new Set(groups.map((g) => g.key));
+    $('grp-btn').hidden = !groups.length; // owner request 2026-12-07: only shown while a folder waits for review
     $('grp-badge').hidden = !groups.length;
     $('grp-badge').textContent = String(groups.length);
     $('grp-btn').title = groups.length ? t('grp_badge_title', { n: groups.length }) : '';
@@ -428,7 +422,7 @@
     const done = [];
     for (const k of gone) if (await api.getEntry(k)) done.push(k);
     if (done.length) setStatus(t('grp_created', { name: done.map((k) => k.split('|').pop().split('/').pop()).join('، ') }));
-    if ($('grp-dlg').open) paintGroups();
+    if ($('grp-dlg').open) { if (groups.length) paintGroups(); else $('grp-dlg').close(); } // last pending folder done: nothing left to show
   }
   function groupRow(g, r) {
     const msg = h('p', { class: 'msg', role: 'alert' });
@@ -453,6 +447,15 @@
         },
       }, input, h('button', { type: 'submit', class: 'btn' }, t('fix_apply'))));
     }
+    kids.push(h('button', {
+      type: 'button', class: 'btn danger', title: t('grp_remove_hint'),
+      onclick: async () => {
+        if (!window.confirm(t('grp_remove_confirm', { title: r.title, folder: g.title }))) return;
+        const x = await api.hideLocations(r.locationIds);
+        if (!x.ok) { msg.textContent = errText(x.error); return; }
+        await refresh(true);
+      },
+    }, icon('trash'), t('grp_remove')));
     const chipState = r.attention === 'ok' ? h('span', { class: 'grp-state ok' }, icon('check'), t('grp_verified'))
       : h('span', { class: `grp-state ${r.attention === 'guess' ? 'guess' : 'bad'}` }, t(`badge_${r.reason || 'review'}`));
     return h('li', { class: 'grp-row' },
@@ -636,22 +639,6 @@
     }
   }
 
-  // in the film drawer: put this film in a collection, or start one from its series
-  function playlistSection(e) {
-    const box = h('section', { class: 'mytags' });
-    const note = h('p', { class: 'msg', role: 'alert' });
-    const add = h('button', {
-      type: 'button', class: 'btn', 'aria-haspopup': 'dialog', onclick: () => openPlaylistPicker(e),
-    }, icon('check'), t('pl_add'));
-    const series = h('button', { type: 'button', class: 'btn', onclick: async () => {
-      const r = await api.createPlaylistFromRelated(e.key);
-      if (!r.ok) { note.textContent = t(`pl_err_${r.error}`); return; }
-      await openPlaylists(r.id);
-    } }, icon('layers'), t('pl_from_series'));
-    box.append(h('h3', {}, t('pl_title')), h('div', { class: 'hero-actions' }, add, series), note);
-    return box;
-  }
-
   // ---- right-click menu on a card (also the Menu key / Shift+F10) --------
   // Everything here only changes the app's own data; hiding a title never touches its folder.
   function closeMenu() { document.getElementById('ctx-menu')?.remove(); }
@@ -670,6 +657,8 @@
       [t('menu_details'), 'film', showDetail],
       !isCol ? [t('open_folder'), 'folder', async () => { const r = await api.openLocation(loc.id); if (!r.ok) setStatus(errText(r.error)); }, !loc] : null,
       [t(inCart(key) ? 'copy_remove' : 'copy_add'), 'layers', () => toggleCart(key, e.title)],
+      // shortcut: put it in the open list, open the copy dialog and leave the focus on «Start» (the shop still presses it)
+      [t('copy_now'), 'layers', () => { if (!inCart(key)) toggleCart(key, e.title); state.focusGo = true; $('copy-btn').click(); }],
       [t('pl_add'), 'check', () => openPlaylistPicker(e)],
       isCol ? [t('col_edit_info'), 'film', () => focusIn('.col-note')] : null,
       !isCol && e.attention === 'guess' ? [t('confirm_guess'), 'check', async () => { const r = await api.confirmGuess(key); if (r.ok) await refresh(true); }] : null,
@@ -976,8 +965,52 @@
     renderEmpty();
   }
 
+  // ---- hover on a card: its plot fades in over the poster (stored text only, no network; opens after a very short pause, mouse only) ----
+  const tipCache = new Map(); // key + language → text or null
+  let tipTimer = null;
+  let tipCard = null; // the card whose plot is on screen (or on its way)
+  const hideTip = () => {
+    clearTimeout(tipTimer); tipTimer = null;
+    tipCard?.querySelector('.plot-over')?.classList.remove('show'); // fades out; the element stays for the next hover
+    tipCard = null;
+  };
+  async function tipText(key) {
+    const id = `${state.lang}|${key}`;
+    if (!tipCache.has(id)) {
+      const r = await api.getPlotPreview(key);
+      tipCache.set(id, r ? (state.lang === 'fa' ? r.plotFa || r.translated || r.plot : r.plot) : null);
+    }
+    return tipCache.get(id);
+  }
+  async function showTip(card) {
+    const text = await tipText(card.dataset.key);
+    if (tipCard !== card || !text || !card.isConnected) return;
+    let over = card.querySelector('.plot-over');
+    if (!over) {
+      over = h('span', { class: 'plot-over', 'aria-hidden': 'true' }, h('span', { class: 'plot-text', dir: 'auto' }, text));
+      card.querySelector('.frame')?.append(over);
+      over.getBoundingClientRect(); // lay it out hidden first, so the very first hover fades in too
+    } else over.firstChild.textContent = text;
+    over.classList.add('show');
+  }
+  if (window.matchMedia('(hover: hover)').matches) {
+    $('grid').addEventListener('mouseover', (ev) => {
+      const card = ev.target.closest?.('.card[data-key]');
+      if (!card || card === tipCard || state.selecting) return;
+      hideTip();
+      tipCard = card;
+      tipText(card.dataset.key); // start reading the plot at once, so only the short pause is left to wait
+      tipTimer = setTimeout(() => showTip(card), 120);
+    });
+    $('grid').addEventListener('mouseout', (ev) => {
+      const card = ev.target.closest?.('.card[data-key]');
+      if (card && card === tipCard && !card.contains(ev.relatedTarget)) hideTip();
+    });
+    for (const type of ['scroll', 'click', 'contextmenu', 'keydown', 'blur']) window.addEventListener(type, hideTip, true);
+  }
+
   function resetView() {
-    state.tab = 'all'; state.genres = []; state.tags = []; state.countries = []; state.attention = []; state.quality = []; state.query = ''; $('q').value = '';
+    state.tab = 'all'; state.genres = []; state.tags = []; state.countries = []; state.attention = []; state.query = ''; $('q').value = '';
     for (const x of document.querySelectorAll('#tabs button')) x.setAttribute('aria-selected', String(x.dataset.tab === 'all'));
     return refresh();
   }
@@ -987,7 +1020,7 @@
     const box = $('empty');
     box.hidden = state.entries.length > 0;
     if (box.hidden) { box.replaceChildren(); return; }
-    const filtered = state.query || state.genres.length || state.tags.length || state.countries.length || state.attention.length || state.quality.length || state.tab !== 'all';
+    const filtered = state.query || state.genres.length || state.tags.length || state.countries.length || state.attention.length || state.tab !== 'all';
     const [art, title, text, label, go] = filtered
       ? ['search', 'no_results', 'no_results_hint', 'reset_view', resetView]
       : !state.rootCount
@@ -999,14 +1032,14 @@
 
   let groupsLoaded = false; // the pending folders are read at start and after every change (not on each keystroke)
   async function refresh(forceDetail = false) {
-    const r = await api.getEntries({ query: state.query, tab: state.tab, genres: state.genres, tags: state.tags, countries: state.countries, attention: state.attention, quality: state.quality, sort: state.sort, light: true });
+    const r = await api.getEntries({ query: state.query, tab: state.tab, genres: state.genres, tags: state.tags, countries: state.countries, attention: state.attention, sort: state.sort, light: true });
+    tipCache.clear(); // plots may have changed (typed text, new translation)
     state.entries = r.entries;
     state.genreCounts = r.genres;
     state.tagCounts = r.tagCounts;
     state.countryCounts = r.countryCounts;
     state.knownTags = await api.getTags();
     state.attentionCounts = r.attentionCounts;
-    state.qualityCounts = r.qualityCounts;
     renderFilters();
     for (const key of [...state.picked]) if (!state.entries.some((e) => e.key === key)) state.picked.delete(key); // filtered out of view
     renderSelbar();
@@ -1023,28 +1056,6 @@
   }
 
   // ---- detail panel ----------------------------------------------------
-
-  function locationRow(l) {
-    const notes = [];
-    if (l.season) notes.push(t('season_n', { n: Number(l.season) }));
-    if (l.missing) notes.push(t('badge_missing'));
-    else {
-      if (l.isEmpty) notes.push(t('badge_empty'));
-      if (!l.online) notes.push(t('badge_offline'));
-    }
-    const blocked = !l.online ? t('open_offline') : (l.missing ? t('open_missing') : null);
-    return h('li', { class: 'loc' },
-      h('span', { class: `led ${l.online ? 'on' : 'off'}` }),
-      h('span', { class: 'where' }, `${l.driveLabel || l.driveSerial} `, h('span', { class: 'path' }, l.relPath)),
-      notes.length ? h('span', { class: 'note' }, notes.join(state.lang === 'fa' ? '، ' : ', ')) : null,
-      h('button', {
-        type: 'button', class: 'btn open', disabled: !!blocked, title: blocked, 'aria-label': `${t('open_folder')}: ${l.relPath}`,
-        onclick: async () => {
-          const r = await api.openLocation(l.id);
-          if (!r.ok) setStatus(errText(r.error));
-        },
-      }, icon('folder'), t('open_folder')));
-  }
 
   // director / cast as buttons: a click searches the archive for exactly that name (the search box gets "Name" in quotes)
   function peopleLinks(text) {
@@ -1403,6 +1414,9 @@
 
   async function loadRemovable() {
     state.removable = await api.getRemovable();
+    // exactly one flash drive plugged in and no destination yet (a new list): use it; chooseDest paints the chips again.
+    // A destination the shop already chose, and a choice between several drives, are left alone.
+    if (!state.copying && !state.copyDest && state.removable.length === 1) { chooseDest(state.removable[0].root); return; }
     $('copy-removable').replaceChildren(...state.removable.map((d) => chip(t('removable_chip', { drive: d.root.replace(/\\$/, ''), label: d.label, free: size(d.free) }), null,
       state.copyDest.toLowerCase() === d.root.toLowerCase(), () => chooseDest(d.root))));
   }
@@ -1470,6 +1484,7 @@
       skipped.parentElement.hidden = !plan.skipped.length;
     }
     renderCopyActions();
+    if (state.focusGo && !$('copy-go').disabled) { state.focusGo = false; $('copy-go').focus(); }
   }
 
   // the customer's choice of seasons / episodes, for the films that are in the list on screen
@@ -1578,12 +1593,11 @@
     await updateCopyPlan();
   }
 
-  // after a good copy: print the invoice, and take the flash drive out safely
+  // after a good copy: take the flash drive out safely (the receipt is only a shop record, printed from Reports → delivery history)
   function afterCopy(r) {
     const dest = state.copyDest;
     const drive = state.removable.find((d) => dest.toLowerCase().startsWith(d.root.toLowerCase()));
     const buttons = [];
-    if (r.orderId) buttons.push(h('button', { type: 'button', class: 'btn', onclick: () => showInvoice(r.orderId) }, t('invoice_print')));
     if (drive) {
       buttons.push(h('button', { type: 'button', class: 'btn', onclick: async (ev) => {
         ev.currentTarget.disabled = true;
@@ -1614,6 +1628,10 @@
       order.price != null ? h('p', { class: 'total' }, t('price_total', { n: money(order.price) })) : null,
       order.due > 0 ? h('p', {}, t('invoice_paid_due', { paid: money(order.paid), due: money(order.due) })) : null,
       order.note ? h('p', { dir: 'auto' }, order.note) : null));
+    // "Save as PDF" proposes the page title as the file name, so every invoice is saved as «Invoice» without asking (owner request 2026-12-07)
+    const title = document.title;
+    document.title = 'Invoice';
+    window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
     window.print();
   }
 
@@ -1752,6 +1770,7 @@
     renderGrid(); // the check marks on the cards belong to the list on screen
     renderCopy();
     updateCopyPlan();
+    if ($('copy-dlg').open) loadRemovable(); // a list with no destination yet takes the only flash drive
   }
 
   // A list that still has the automatic name ("List 3") takes the default folder name; a name the owner typed stays.
@@ -1979,7 +1998,7 @@
     if (e.kind === 'collection') { d.replaceChildren(...collectionDetail(e)); return; }
     const facts = [[t('runtime'), e.runtime], ...episodeFacts(e), [t('director'), peopleLinks(e.director)], [t('actors'), peopleLinks(e.actors)],
       [t('country'), e.countryList.map(countryName).join(state.lang === 'fa' ? '، ' : ', '), 'fact-country'], [t('rated'), e.rated],
-      [t('awards'), [e.top250 ? t('top_award', { n: e.top250 }) : '', e.awards].filter(Boolean).join(' · ')]].filter(([, v]) => v);
+      [t('awards'), [e.top250 ? topText(e) : '', e.awards].filter(Boolean).join(' · ')]].filter(([, v]) => v);
     const flags = flagsOf(e);
     const folder = e.locations.find((l) => l.online && !l.missing);
     const folderBlocked = folder ? null : t(e.locations.some((l) => !l.missing) ? 'open_offline' : 'open_missing');
@@ -2022,8 +2041,7 @@
           }, icon('search'), t('online_info_fix'))) : null,
         h('div', { class: 'detail-editors' }, myTagsSection(e), persianNameSection(e)),
         qualitySection(e),
-        playlistSection(e),
-        e.genreList.length || e.top250 ? h('div', { class: 'detail-tags', 'aria-label': t('genres') }, e.top250 ? h('span', { class: 'tag mine top', dir: 'ltr', title: t('top_award', { n: e.top250 }) }, `#${e.top250}`) : null, ...e.genreList.map((g) => h('button', {
+        e.genreList.length || e.top250 ? h('div', { class: 'detail-tags', 'aria-label': t('genres') }, e.top250 ? h('span', { class: 'tag mine top', dir: 'ltr', title: topText(e) }, `#${e.top250}`) : null, ...e.genreList.map((g) => h('button', {
           type: 'button', class: 'tag', 'aria-pressed': String(hasGenre(g)), onclick: () => { toggleGenre(g); },
         }, genreName(g)))) : null,
         facts.length ? h('dl', { class: 'facts' }, facts.flatMap(([k, v, cls = '']) => [h('dt', {}, k), h('dd', { dir: 'auto', class: cls }, v)])) : null,
@@ -2032,8 +2050,6 @@
         e.titleId != null && e.kind !== 'collection' ? similarSection(e) : null,
         e.titleId != null && e.kind !== 'collection' ? recommendSection(e) : null,
         e.titleId != null && e.kind !== 'movie' ? airingSection(e) : null,
-        e.kind !== 'series' && e.section !== 'anime'
-          ? h('section', {}, h('h3', {}, t('locations')), h('ul', { class: 'plain' }, e.locations.map(locationRow))) : null,
         e.titleId == null && e.status === 'review' ? candidatesSection(e) : null,
         fixSection(e),
       ].filter(Boolean)));
@@ -2245,6 +2261,7 @@
     if (currentList()) { currentList()[field] = $(id).value.trim(); saveLists(); } });
   $('copy-customer').addEventListener('input', () => { if (currentList()) { currentList().customer = $('copy-customer').value.trim(); saveLists(); renderListSelect(); } clearTimeout(deliveredTimer); deliveredTimer = setTimeout(updateDelivered, 250); });
   $('copy-x').addEventListener('click', () => { if (!state.copying) $('copy-dlg').close(); });
+  $('copy-dlg').addEventListener('close', () => { state.focusGo = false; });
   $('copy-dlg').addEventListener('cancel', (ev) => { if (state.copying) ev.preventDefault(); }); // Esc must not hide a running copy
   $('copy-name').addEventListener('input', () => {
     const l = currentList();
@@ -2677,7 +2694,7 @@
             h('button', { type: 'button', class: 'btn', disabled: !c.online, onclick: async () => { const x = await api.openLocation(c.locationId); if (!x.ok) setStatus(errText(x.error)); } }, t('open_folder'))))))));
     },
   };
-  // The archive as a printable list by genre. Printing goes through the print dialog, which also saves a PDF.
+  // The archive as a printable list by genre (a tab of Reports since 2026-12-07). Printing goes through the print dialog, which also saves a PDF.
   async function renderCinemaList(body) {
     const [groups, { shopName: shop }] = await Promise.all([api.getCatalog(), api.getSettings()]);
     const total = groups.reduce((n, g) => n + g.items.length, 0);
@@ -2691,18 +2708,6 @@
       ...groups.map((g) => h('section', {}, h('h3', {}, `${g.genre ? genreName(g.genre) : t('cat_other')} (${g.items.length})`))));
   }
 
-  $('cinema-list-btn').addEventListener('click', async () => {
-    const dlg = $('cinema-list-dlg');
-    const body = $('cinema-list-body');
-    body.replaceChildren(h('p', { class: 'help', role: 'status' }, t('cat_loading')));
-    dlg.showModal();
-    try {
-      await renderCinemaList(body);
-    } catch {
-      body.replaceChildren(h('p', { class: 'help', role: 'alert' }, t('cat_load_failed')));
-    }
-  });
-  $('cinema-list-x').addEventListener('click', () => $('cinema-list-dlg').close());
 
   // Lists customers send from the phone catalog go straight into their copy list (made on the first list, found again after).
   // A list the app has not applied yet (it also arrives while the app is closed) is applied here, oldest first.
@@ -2780,7 +2785,7 @@
     // income, what is still owed and the titles copied most often
     async sales(body) {
       const days = salesDays;
-      const [s, debtors] = await Promise.all([api.getSales({ days }), api.getDebtors()]);
+      const s = await api.getSales({ days });
       const ranges = h('div', { class: 'chips', role: 'group', 'aria-label': t('sales_range') }, [[30, 'sales_30'], [90, 'sales_90'], [0, 'sales_all']].map(([d, k]) => chip(t(k), null, days === d, () => { if (d !== salesDays) { salesDays = d; renderReports(); } })));
       const totals = h('dl', { class: 'report-totals' },
         [['sales_orders', String(s.totals.orders)], ['sales_income', money(s.totals.price)],
@@ -2792,10 +2797,6 @@
           h('tbody', {}, rows.map((r) => h('tr', {}, h('th', { scope: 'row' }, r.name), h('td', {}, String(r.orders)), h('td', {}, money(r.price)), h('td', {}, money(r.paid)))))));
       body.replaceChildren(ranges,
         totals,
-        h('h3', {}, t('sales_debtors')),
-        debtors.length ? h('ul', { class: 'plain orders' }, debtors.map((d) => h('li', { class: 'order' },
-          h('div', { class: 'order-head' }, h('strong', { dir: 'auto' }, d.name), d.phone ? h('span', { class: 'help', dir: 'ltr' }, d.phone) : null,
-            h('span', { class: 'price bad' }, money(d.due)), h('span', { class: 'help' }, t('sales_debt_orders', { n: d.orders })))))) : h('p', { class: 'help' }, t('sales_no_debt')),
         h('h3', {}, t('sales_months')), s.months.length ? table(s.months.map((m) => ({ ...m, name: monthOf(m.month) })), t('sales_month')) : h('p', { class: 'help' }, t('sales_empty')),
         h('h3', {}, t('sales_days')), s.days.length ? table(s.days.slice(0, 31).map((d) => ({ ...d, name: dayOf(d.day) })), t('sales_day')) : h('p', { class: 'help' }, t('sales_empty')),
         h('h3', {}, t('sales_top')), s.top.length ? h('ol', { class: 'plain' }, s.top.map((x) => h('li', { dir: 'auto' }, `${x.title} · ${t('sales_top_n', { n: x.count })}`))) : h('p', { class: 'help' }, t('sales_empty')));
@@ -2870,6 +2871,8 @@
       await paint();
       body.replaceChildren(filter, printForm, list);
     },
+    // the printable cinema list (was a sidebar button)
+    cinema: renderCinemaList,
   });
   let repTab = 'gaps';
   let reportRequest = 0;
@@ -2944,68 +2947,89 @@
   api.getVersion().then((v) => { if (v) $('app-version').textContent = `v${v}`; });
   $('translate-now').addEventListener('click', () => backgroundTranslate(true));
 
-  // phone catalog: starts and stops at once (it is not part of the Save button); shows the address and a QR code to scan
-  let phoneUrlShown = null;
-  async function paintPhone(note = '') {
-    const info = await api.getCatalogInfo();
-    phoneUrlShown = info.url ?? null;
+  // phone catalog dialog (side button «کاتالوگ»): on/off for the local and the internet (Render) catalog, one big QR with a local/internet
+  // choice, the link (click = open the page, icon = copy) and the current customer code. Settings keeps only the Render token and the help.
+  let catWhich = 'local';
+  let catShown = '';
+  const NET_TEXT = { on: 'catalog_on', starting: 'catalog_starting', error: 'catalog_error', off: 'catalog_off' };
+  const NET_DOT = { on: 'green', starting: 'yellow', error: 'red', off: '' };
+  function setDot(el, color) { el.className = `dot${color ? ` ${color}` : ' off'}`; }
+  let catNote = ''; // a start error stays on screen through the 4 s repaint until the next switch or the dialog opens again
+  async function paintCatalog(note = '') {
+    if (note) catNote = note;
+    note = catNote;
+    const [info, code] = await Promise.all([api.getCatalogInfo(), api.getCatalogCode()]);
     if (!note && info.offline) note = t('phone_no_network');
-    $('phone-toggle').textContent = t(info.running ? 'phone_stop' : 'phone_start');
-    $('phone-box').hidden = !info.running;
-    const link = $('phone-url');
-    link.textContent = info.url ?? '';
-    if (info.running) {
-      $('phone-qr').src = info.qr;
-      link.href = info.url;
-    } else {
-      link.removeAttribute('href');
+    const net = info.running ? (info.internet ?? { state: 'off' }) : { state: 'off' };
+    $('phone-toggle').checked = info.running;
+    setDot($('phone-dot'), info.running ? 'green' : '');
+    $('phone-state').textContent = t(info.running ? 'catalog_on' : 'catalog_off');
+    $('internet-toggle').checked = net.state === 'on' || net.state === 'starting';
+    $('internet-toggle').disabled = !info.running || net.state === 'starting';
+    setDot($('internet-dot'), NET_DOT[net.state]);
+    $('internet-state').textContent = t(NET_TEXT[net.state] ?? 'catalog_off');
+    // the side button shows the state at a glance: green = on, yellow = Render starting, red = Render failed
+    const dot = $('catalog-dot');
+    dot.hidden = !info.running;
+    dot.className = `dot ${net.state === 'error' ? 'red' : net.state === 'starting' ? 'yellow' : 'green'}`;
+    const both = info.running && net.state === 'on';
+    $('cat-pick').hidden = !both;
+    if (!both) catWhich = 'local';
+    for (const r of document.querySelectorAll('input[name="cat-which"]')) r.checked = r.value === catWhich;
+    const internet = both && catWhich === 'internet';
+    const url = internet ? net.url : info.url;
+    $('phone-box').hidden = !info.running || !url;
+    if (url) {
+      const qr = internet ? net.qr : info.qr;
+      if (catShown !== qr) { $('cat-qr').src = qr; catShown = qr; }
+      $('cat-url').textContent = url;
+      $('cat-url').href = url;
     }
+    $('cat-code').hidden = !code.enabled;
+    $('cat-code-n').textContent = code.enabled ? String(code.code) : '';
     $('phone-note').hidden = !note;
     $('phone-note').textContent = note;
+    $('internet-note').hidden = !(net.state === 'error' || net.state === 'starting');
+    $('internet-note').textContent = net.state === 'error' ? t(`internet_err_${net.error}`) : t('internet_starting');
+    // Settings: troubleshooting help follows the local catalog
     $('phone-help').hidden = !info.running;
     const alts = info.urls ?? [];
     $('phone-alt-h').hidden = !alts.length;
     $('phone-alt').replaceChildren(...alts.map((u) => h('li', {}, u)));
-    // reachable from the customer's own internet: only offered while the catalog is on
-    $('internet-box').hidden = !info.running;
-    if (!info.running) return;
-    const net = info.internet;
-    $('internet-toggle').textContent = t(net.state === 'on' ? 'internet_stop' : 'internet_start');
-    $('internet-toggle').disabled = net.state === 'starting';
-    $('internet-qr-box').hidden = net.state !== 'on';
-    const internetLink = $('internet-url');
-    internetLink.textContent = net.url ?? '';
-    if (net.state === 'on' && net.url) {
-      $('internet-qr').src = net.qr;
-      internetLink.href = net.url;
-    } else {
-      internetLink.removeAttribute('href');
-    }
-    $('internet-note').hidden = !(net.state === 'error' || net.state === 'starting');
-    $('internet-note').textContent = net.state === 'error' ? t(`internet_err_${net.error}`) : t('internet_starting');
   }
   async function openCatalogLink(event) {
     event.preventDefault();
-    const internet = event.currentTarget.id === 'internet-url';
     try {
-      if ((await api.openCatalogPage(internet ? 'internet' : 'local')).ok) return;
+      if ((await api.openCatalogPage(catWhich)).ok) return;
     } catch {
-      // Report IPC or browser-launch errors in the catalog settings.
+      // Report IPC or browser-launch errors in the dialog.
     }
-    const note = $(internet ? 'internet-note' : 'phone-note');
+    const note = $('phone-note');
     note.textContent = t('phone_open_error');
     note.hidden = false;
   }
-  // the computer may join another network while the dialog is open: the address and the QR follow it
-  setInterval(async () => {
-    if (!$('settings-dlg').open || $('phone-box').hidden) return;
-    const info = await api.getCatalogInfo();
-    if ((info.url ?? null) !== phoneUrlShown) paintPhone();
-  }, 4000);
-  for (const id of ['phone-url', 'internet-url']) {
-    $(id).addEventListener('click', openCatalogLink);
-    $(id).addEventListener('auxclick', (event) => { if (event.button === 1) openCatalogLink(event); });
+  $('cat-url').addEventListener('click', openCatalogLink);
+  $('cat-url').addEventListener('auxclick', (event) => { if (event.button === 1) openCatalogLink(event); });
+  $('cat-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('cat-url').textContent);
+      setStatus(t('catalog_copied'));
+    } catch {
+      setStatus(t('phone_open_error'));
+    }
+  });
+  for (const r of document.querySelectorAll('input[name="cat-which"]')) {
+    r.addEventListener('change', () => { catWhich = r.value; paintCatalog(); });
   }
+  $('catalog-btn').addEventListener('click', () => { catNote = ''; paintCatalog(); $('catalog-dlg').showModal(); });
+  $('catalog-dlg-x').addEventListener('click', () => $('catalog-dlg').close());
+  $('catalog-dlg-close').addEventListener('click', () => $('catalog-dlg').close());
+  // the computer may join another network and the customer code changes by itself: repaint while the dialog (or Settings) is open
+  setInterval(() => {
+    if ($('catalog-dlg').open || $('settings-dlg').open) paintCatalog();
+  }, 4000);
+  setTimeout(() => paintCatalog(), 3000); // the side dot, after the catalog has had time to start at launch
+  setInterval(() => { if (!$('catalog-dlg').open && !$('settings-dlg').open) paintCatalog(); }, 60_000);
 
   function showRenderNote(message, error = false) {
     const note = $('render-note');
@@ -3043,24 +3067,28 @@
       showRenderNote(t('internet_err_render_save'));
     } finally {
       for (const control of controls) control.disabled = false;
-      await paintPhone();
+      await paintCatalog();
     }
   });
 
-  $('internet-toggle').addEventListener('click', async () => {
-    const info = await api.getCatalogInfo();
-    if (info.internet?.state === 'on') { await api.stopInternet(); await paintPhone(); return; }
+  $('internet-toggle').addEventListener('change', async (ev) => {
+    catNote = '';
     $('internet-toggle').disabled = true;
-    $('internet-note').hidden = false;
-    $('internet-note').textContent = t('internet_starting');
-    await api.startInternet(); // the result, good or bad, is read back from the catalog info
-    await paintPhone();
+    if (ev.target.checked) {
+      $('internet-note').hidden = false;
+      $('internet-note').textContent = t('internet_starting');
+      await api.startInternet(); // the result, good or bad, is read back from the catalog info
+    } else {
+      await api.stopInternet();
+    }
+    await paintCatalog();
   });
-  $('phone-toggle').addEventListener('click', async () => {
-    const info = await api.getCatalogInfo();
-    if (info.running) { await api.stopCatalog(); await paintPhone(); return; }
-    const r = await api.startCatalog();
-    await paintPhone(r.ok ? '' : t(`phone_err_${r.error}`));
+  $('phone-toggle').addEventListener('change', async (ev) => {
+    catNote = '';
+    $('phone-toggle').disabled = true;
+    const r = ev.target.checked ? await api.startCatalog() : await api.stopCatalog();
+    $('phone-toggle').disabled = false;
+    await paintCatalog(r?.ok === false ? t(`phone_err_${r.error}`) : '');
   });
 
   function syncCatalogCodeOptions() {
@@ -3082,7 +3110,9 @@
   }
   function showCode(info) {
     codeInfo = info;
-    $('code-box').hidden = !info.enabled;
+    // the box and its gear stay (the gear is the only way to turn the code on); the number row shows only while the code is required
+    $('code-row').hidden = !info.enabled;
+    $('code-label').textContent = t(info.enabled ? 'catalog_code_current' : 'catalog_code_off');
     clearInterval(codeTimer);
     if (!info.enabled) return;
     const value = String(info.code);
@@ -3094,11 +3124,29 @@
   $('code-refresh').addEventListener('click', async () => showCode(await api.refreshCatalogCode()));
   loadCode();
   $('set-catalog-code').addEventListener('change', syncCatalogCodeOptions);
+  // the code's own settings (they used to sit in Settings): on/off and how often the number changes
+  $('code-set').addEventListener('click', async () => {
+    const s = await api.getSettings();
+    $('set-catalog-code').checked = s.catalogCodeEnabled === true;
+    $('set-catalog-code-minutes').value = s.catalogCodeMinutes;
+    syncCatalogCodeOptions();
+    $('code-dlg').showModal();
+  });
+  $('code-dlg-x').addEventListener('click', () => $('code-dlg').close());
+  $('code-dlg-cancel').addEventListener('click', () => $('code-dlg').close());
+  $('code-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const on = $('set-catalog-code').checked;
+    await api.setSettings({ catalogCodeEnabled: on, ...(on ? { catalogCodeMinutes: $('set-catalog-code-minutes').valueAsNumber } : {}) });
+    $('code-dlg').close();
+    setStatus(t('saved'));
+    loadCode(); // the number shows up, changes its period or goes away as the setting says
+  });
 
   async function paintTop(note) {
     const i = await api.getTop250Info();
     const date = i.updated ? new Date(i.updated).toLocaleDateString(state.lang === 'fa' ? 'fa-IR' : 'en-GB') : '';
-    $('top-status').textContent = note || (i.count ? t('top_status', { n: i.count, date }) : t('top_none'));
+    $('top-status').textContent = note || (i.count || i.series ? t('top_status', { n: i.count, s: i.series, date }) : t('top_none'));
   }
   $('top-update').addEventListener('click', async () => {
     const btn = $('top-update');
@@ -3109,28 +3157,24 @@
     try { r = await api.updateTop250(); } catch { r = { ok: false, error: 'network' }; }
     delete progressHandlers.top250;
     btn.disabled = false;
-    if (r.ok) { await refresh(true); await paintTop(t('top_done', { n: r.count })); } else await paintTop(`${t(`top_err_${r.error}`)}${r.detail ? ` (${r.detail})` : ''}`);
+    if (r.ok) { await refresh(true); await paintTop(t('top_done', { n: r.count, s: r.series })); } else await paintTop(`${t(`top_err_${r.error}`)}${r.detail ? ` (${r.detail})` : ''}`);
   });
   $('settings-btn').addEventListener('click', async () => {
     const s = await api.getSettings();
     paintTop();
     renderToken.placeholder = await api.hasRenderToken() ? t('render_token_saved') : '';
-    paintPhone();
+    paintCatalog();
     $('set-key').value = s.omdbKey;
-    $('set-ai-url').value = s.aiBaseUrl || '';
-    $('set-ai-key').value = s.aiKey || '';
-    $('set-ai-model').value = s.aiModel || '';
+    //~ $('set-ai-url').value = s.aiBaseUrl || '';
+    //~ $('set-ai-key').value = s.aiKey || '';
+    //~ $('set-ai-model').value = s.aiModel || '';
     $('set-patterns').value = s.patterns.join('\n');
     $('set-email').value = s.translateEmail || '';
     $('set-auto-translate').checked = s.autoTranslate !== false;
-    $('set-shop').value = s.shopName || '';
     $('set-folder-name').value = s.copyFolderName || '';
     $('set-price-episode').value = s.priceEpisode || '';
     $('set-price-movie').value = s.priceMovie || '';
     $('set-price-season').value = s.priceSeason || '';
-    $('set-catalog-code').checked = s.catalogCodeEnabled === true;
-    $('set-catalog-code-minutes').value = s.catalogCodeMinutes;
-    syncCatalogCodeOptions();
     backupNote('');
     paintCalc();
     $('settings-dlg').showModal();
@@ -3153,25 +3197,21 @@
     const lines = (id) => $(id).value.split('\n').map((x) => x.trim()).filter(Boolean);
     await api.setSettings({
       omdbKey: $('set-key').value.trim(),
-      aiBaseUrl: $('set-ai-url').value,
-      aiKey: $('set-ai-key').value,
-      aiModel: $('set-ai-model').value,
+      //~ aiBaseUrl: $('set-ai-url').value,
+      //~ aiKey: $('set-ai-key').value,
+      //~ aiModel: $('set-ai-model').value,
       patterns: lines('set-patterns'),
       translateEmail: $('set-email').value.trim(),
       autoTranslate: $('set-auto-translate').checked,
-      shopName: $('set-shop').value,
       copyFolderName: $('set-folder-name').value,
       priceEpisode: $('set-price-episode').value,
       priceMovie: $('set-price-movie').value,
       priceSeason: $('set-price-season').value,
-      catalogCodeEnabled: $('set-catalog-code').checked,
-      ...($('set-catalog-code').checked ? { catalogCodeMinutes: $('set-catalog-code-minutes').valueAsNumber } : {}),
     });
     $('settings-dlg').close();
     setStatus(t('saved'));
     state.copyFolder = (await api.getSettings()).copyFolderName || '';
     applyCopyFolderDefault();
-    loadCode(); // the code shows up, changes its period or goes away as the setting says
   });
 
   new IntersectionObserver((entries) => {

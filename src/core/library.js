@@ -180,7 +180,9 @@ function folderReviews(entries) {
       }
       rows.push(row);
     }
-    rows.sort((a, b) => collator.compare(a.title, b.title));
+    // what needs a look first (problem), then guesses, then verified; by title inside each
+    const need = (r) => (r.attention === 'problem' ? 0 : r.attention === 'guess' ? 1 : 2);
+    rows.sort((a, b) => need(a) - need(b) || collator.compare(a.title, b.title));
     return {
       key: `c:${l.driveSerial}|${l.collection}`, title: l.collection.split('/').pop(), relPath: l.collection, driveSerial: l.driveSerial,
       online: l.online, rows, ok: rows.filter((r) => r.attention === 'ok').length, total: rows.length,

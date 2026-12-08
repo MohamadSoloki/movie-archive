@@ -26,11 +26,11 @@ const TEXT = {
     episodesHint: 'شمارهٔ قسمت‌ها، مثلاً 1-5 یا 2 5 7', wholeSeason: 'همهٔ قسمت‌های موجود', invalidEpisodes: 'شمارهٔ قسمت‌های موجود را وارد کن.',
     genres: 'ژانرها', genreCount: 'انتخاب', addToList: 'اضافه به لیست سینمایی', inList: 'در لیست شما', updatePick: 'ثبت انتخاب فصل و قسمت',
     editSeasons: 'ویرایش فصل و قسمت', loading: 'در حال بارگذاری جزئیات…', detailError: 'جزئیات در دسترس نیست.', unknownTitle: 'این عنوان در کاتالوگ پیدا نشد.',
-    wholeSeries: 'انتخاب کل سریال', seasonPicker: 'انتخاب فصل و قسمت', applySeasonPick: 'ثبت انتخاب',
+    wholeSeries: 'انتخاب کل سریال', top250: '۲۵۰ برتر IMDb', seasonPicker: 'انتخاب فصل و قسمت', applySeasonPick: 'ثبت انتخاب',
     fullSeason: 'کل فصل', episodeField: 'شمارهٔ قسمت‌ها', episodeDisclosure: 'قسمت‌ها', emptySeasonPick: 'فصل یا قسمت دلخواهت را انتخاب کن.',
     episodeNumbersOnly: 'شمارهٔ قسمت را با عدد وارد کن. برای چند قسمت از فاصله، ویرگول یا خط تیره استفاده کن.',
     lastAvailableEpisode: 'آخرین قسمت این فصل', noEpisodeNumbers: 'شمارهٔ قسمت‌های این فصل هنوز ثبت نشده. می‌توانی فصل کامل را انتخاب کنی.',
-    synopsis: 'خلاصهٔ داستان', morePlot: 'ادامهٔ توضیحات', people: 'بازیگران و عوامل', cast: 'بازیگران', director: 'کارگردان', awards: 'جوایز', topRank: 'رتبه {n} از 250 فیلم برتر تاریخ',
+    synopsis: 'خلاصهٔ داستان', morePlot: 'ادامهٔ توضیحات', people: 'بازیگران و عوامل', cast: 'بازیگران', director: 'کارگردان', awards: 'جوایز', topRank: 'رتبه {n} از 250 فیلم برتر تاریخ', topRankSeries: 'رتبه {n} از 250 سریال برتر تاریخ',
     awardNomination: 'نامزدی', totalWins: 'مجموع بردها', totalNominations: 'مجموع نامزدی‌ها', otherWins: 'سایر بردها', otherNominations: 'سایر نامزدی‌ها',
     availableSeasons: 'فصل موجود', availableEpisodes: 'قسمت موجود', totalSeasons: 'فصل در مجموع', knownEpisodes: 'قسمت',
     typicalRuntime: 'مدت معمول هر قسمت', average: 'میانگین IMDb', episodeTimes: 'مدت قسمت‌ها',
@@ -274,7 +274,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
 </header>
 <section class="filters" id="catalogFilters">
   <div class="chips" id="kinds" role="group"></div>
-  <div class="tools"><label for="sort">${x.sort}</label><select id="sort" aria-label="${x.sort}"></select><button class="chip" type="button" id="genreToggle" aria-expanded="false" aria-controls="genres">${x.genres} ▾</button></div>
+  <div class="tools"><label for="sort">${x.sort}</label><select id="sort" aria-label="${x.sort}"></select><button class="chip" type="button" id="topToggle" aria-pressed="false" hidden>${x.top250}</button><button class="chip" type="button" id="genreToggle" aria-expanded="false" aria-controls="genres">${x.genres} ▾</button></div>
   <div class="chips" id="genres" role="group" aria-label="${x.genres}" hidden></div>
 </section>
 <main id="grid" tabindex="-1"></main>
@@ -342,7 +342,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
   ${renderDetailView.toString()}
   var T = ${client};
   var PAGE = 60;
-  var films = [], filmByKey = new Map(), kind = '', genres = new Set(), shown = PAGE, chosen = {}, sel = {}, P = { movie: 0, season: 0, episode: 0 };
+  var films = [], filmByKey = new Map(), kind = '', topOnly = false, genres = new Set(), shown = PAGE, chosen = {}, sel = {}, P = { movie: 0, season: 0, episode: 0 };
   var $ = function (id) { return document.getElementById(id); };
   function latinDigits(text) {
     return text.replace(/[۰-۹]/g, function (d) { return d.charCodeAt(0) - 1776; }).replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 1632; });
@@ -472,9 +472,11 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
   function visible() {
     var words = norm($('q').value).split(' ').filter(Boolean);
     var list = films.filter(function (f) {
-      return (!kind || f.kd === kind) && (!genres.size || f.g.some(function (g) { return genres.has(g); }))
+      return (!kind || f.kd === kind) && (!topOnly || f.tp != null) && (!genres.size || f.g.some(function (g) { return genres.has(g); }))
         && words.every(function (w) { return f._n.indexOf(w) >= 0; });
     });
+    // the IMDb Top 250 chip lists by rank, films first, then series (the two lists have their own #1)
+    if (topOnly) return list.sort(function (a, b) { return (a.kd === 'series') - (b.kd === 'series') || a.tp - b.tp; });
     return list.sort(function (a, b) { return SORTS[$('sort').value](a, b) || (a.f || a.t).localeCompare(b.f || b.t, 'fa'); });
   }
   var displayedFilms = [];
@@ -558,6 +560,11 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
     $('genreToggle').setAttribute('aria-expanded', String(open));
     $('genreToggle').textContent = T.genres + (genres.size ? ' · ' + formatNumber(genres.size) + ' ' + T.genreCount : '') + (open ? ' ▴' : ' ▾');
   }
+  $('topToggle').onclick = function () {
+    topOnly = !topOnly; shown = PAGE;
+    $('topToggle').setAttribute('aria-pressed', String(topOnly));
+    render();
+  };
   $('genreToggle').onclick = function () { $('genres').hidden = !$('genres').hidden; updateGenreToggle(); };
   $('tariffToggle').onclick = function () { $('tariffDialog').showModal(); };
   $('closeTariff').onclick = function () { $('tariffDialog').close(); };
@@ -862,6 +869,7 @@ li.row button { flex: none; min-width: 44px; min-height: 44px; border: 0; backgr
       var kinds = [['', T.all]];
       ['movie', 'series', 'animation', 'anime'].forEach(function (k) { if (films.some(function (f) { return f.kd === k; })) kinds.push([k, T[k]]); });
       chips($('kinds'), kinds, function (v) { return kind === v; }, function (v) { kind = v; });
+      $('topToggle').hidden = !films.some(function (f) { return f.tp != null; });
       var count = {};
       films.forEach(function (f) { f.g.forEach(function (g) { count[g] = (count[g] || 0) + 1; }); });
       var gs = [['', T.all]].concat(Object.keys(count).sort(function (a, b) { return count[b] - count[a]; }).map(function (g) { return [g, g]; }));
